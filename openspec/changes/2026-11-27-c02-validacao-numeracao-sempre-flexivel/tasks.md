@@ -12,7 +12,7 @@ O `tsc` do projeto compila `src`, `test`, `demo` e `cypress` juntos: as subtaref
 
 ## 2. E2E (Cypress)
 
-- [ ] 2.1 Em `cypress/e2e/documento-articulado/abertura-numeracao-repetida.cy.ts`, remover o `select('flexivel')` antes de abrir e o caso do modo rígido (recusa), e atualizar o cabeçalho. Em `abertura-numeracao-irregular.cy.ts`, trocar o laço pelos dois modos por um único caminho, sem o seletor. As fixtures (`demo/doc/teste_numeracao_*.json`) não mudam. Verificar rodando os dois specs com `npx cypress run --env envName=local --spec <spec>` (servidor da demo em execução), repetindo uma vez antes de investigar uma falha intermitente, como orienta `docs/guia-cypress.md`.
+- [x] 2.1 Em `cypress/e2e/documento-articulado/abertura-numeracao-repetida.cy.ts`, remover o `select('flexivel')` antes de abrir e o caso do modo rígido (recusa), e atualizar o cabeçalho. Em `abertura-numeracao-irregular.cy.ts`, trocar o laço pelos dois modos por um único caminho, sem o seletor. As fixtures (`demo/doc/teste_numeracao_*.json`) não mudam. Verificar rodando os dois specs com `npx cypress run --env envName=local --spec <spec>` (servidor da demo em execução), repetindo uma vez antes de investigar uma falha intermitente, como orienta `docs/guia-cypress.md`.
 
 ## 3. Verificação integrada
 
