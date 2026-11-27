@@ -8,7 +8,6 @@ import { Anexo, Autoria, ColegiadoApreciador, OpcoesImpressao, Parlamentar } fro
 import { Usuario } from '../../revisao/usuario';
 import type { SituacaoNaNormaVigente } from './conversor/situacaoNaNormaVigente';
 import type { SequenciaComentario } from '../../comentario/comentario';
-import { normalizaValidacaoNumeracao, ValidacaoNumeracao } from '../numeracao/validacaoNumeracao';
 
 const NAMESPACE_LEXML = 'http://www.lexml.gov.br/1.0';
 
@@ -204,12 +203,7 @@ const tiposDispositivo = new Set([
   'Agrupamento',
 ]);
 
-export interface OpcoesValidacaoDocumento {
-  validacaoNumeracao?: ValidacaoNumeracao;
-}
-
-export const validarDocumentoArticulado = (entrada: unknown, { validacaoNumeracao }: OpcoesValidacaoDocumento = {}): DocumentoArticulado => {
-  const flexivel = normalizaValidacaoNumeracao(validacaoNumeracao) === 'flexivel';
+export const validarDocumentoArticulado = (entrada: unknown): DocumentoArticulado => {
   const doc = entrada as DocumentoArticulado;
   if (doc?.name?.namespaceURI !== NAMESPACE_LEXML || doc?.name?.localPart !== 'LexML' || !doc?.value?.projetoNorma?.norma) {
     throw new Error('O arquivo deve conter um documento LexML em JSON (documento-articulado.json).');
@@ -221,7 +215,7 @@ export const validarDocumentoArticulado = (entrada: unknown, { validacaoNumeraca
   }
 
   const erroIds = 'O documento contém identificadores de elementos inválidos ou repetidos.';
-  // No modo flexível, só os ids montados pela hierarquia (dispositivo, caput, pena e alteração) podem se repetir.
+  // Só os ids montados pela hierarquia (dispositivo, caput, pena e alteração) podem se repetir.
   const idsHierarquia = new Set<string>();
   const idsOutros = new Set<string>();
   const nosHierarquia = new WeakSet<object>();
@@ -241,7 +235,7 @@ export const validarDocumentoArticulado = (entrada: unknown, { validacaoNumeraca
       if (typeof valor.id !== 'string' || !valor.id || /\s/.test(valor.id)) {
         throw new Error(erroIds);
       }
-      const daHierarquia = flexivel && nosHierarquia.has(valor);
+      const daHierarquia = nosHierarquia.has(valor);
       if (!daHierarquia && idsOutros.has(valor.id)) {
         throw new Error(erroIds);
       }
@@ -274,10 +268,7 @@ export const validarDocumentoArticulado = (entrada: unknown, { validacaoNumeraca
 
 /** Valida e prepara uma cópia independente antes de qualquer alteração no editor. */
 // Sem verificarCasa, a URN do arquivo não é checada: na importação, a URN que vale é a da nova proposição.
-export const lerDocumentoArticulado = (
-  entrada: unknown,
-  { verificarCasa = true, validacaoNumeracao }: { verificarCasa?: boolean } & OpcoesValidacaoDocumento = {}
-): DocumentoArticulado => {
+export const lerDocumentoArticulado = (entrada: unknown, { verificarCasa = true }: { verificarCasa?: boolean } = {}): DocumentoArticulado => {
   let doc: unknown = entrada;
   if (typeof entrada === 'string') {
     try {
@@ -286,7 +277,7 @@ export const lerDocumentoArticulado = (
       throw new Error('Não foi possível abrir o arquivo: o conteúdo não é um JSON válido.');
     }
   }
-  const validado = validarDocumentoArticulado(doc, { validacaoNumeracao });
+  const validado = validarDocumentoArticulado(doc);
   if (verificarCasa) verificarUrnDaCasaDoEditor(validado.value.metadado.identificacao.urn);
   const copia = JSON.parse(JSON.stringify(validado)) as DocumentoArticulado;
   // Exercita o leitor antes de permitir que a interface substitua seu estado.
@@ -303,8 +294,7 @@ export const criarDocumentoArticulado = (
   urn: string,
   remissoes?: Record<number, RemissaoInternaValue[]>,
   remissoesExternas?: Record<string, RemissaoExternaValue>,
-  dados?: DadosLexEdit,
-  opcoes?: OpcoesValidacaoDocumento
+  dados?: DadosLexEdit
 ): DocumentoArticulado => {
   validarIdentificacaoDocumento(urn);
   // No XSD LexML, ProjetoNorma contém Norma, inclusive para proposições em elaboração.
@@ -312,7 +302,7 @@ export const criarDocumentoArticulado = (
   const documento = buildJsonixFromProjetoNorma(modelo, urn, remissoes, remissoesExternas, dados);
   decodificarTextoJsonix(documento);
   preservarEspacosJsonix(documento);
-  validarDocumentoArticulado(documento, opcoes);
+  validarDocumentoArticulado(documento);
   return documento;
 };
 
@@ -360,8 +350,7 @@ const preservarEspacosJsonix = (valor: any): void => {
   valor.content = conteudo;
 };
 
-export const serializarDocumentoArticulado = (documento: DocumentoArticulado, opcoes?: OpcoesValidacaoDocumento): string =>
-  JSON.stringify(validarDocumentoArticulado(documento, opcoes), null, 2) + '\n';
+export const serializarDocumentoArticulado = (documento: DocumentoArticulado): string => JSON.stringify(validarDocumentoArticulado(documento), null, 2) + '\n';
 
 export const nomeArquivoDocumentoArticulado = (documento: DocumentoArticulado): string => {
   const urn = documento.value.metadado.identificacao.urn;

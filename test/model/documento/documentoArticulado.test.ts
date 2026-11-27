@@ -120,9 +120,7 @@ describe('Documento articulado — especificações 00 e 01', () => {
     expect(() => validarDocumentoArticulado(entrada)).to.throw('repetidos');
   });
 
-  describe('validação de numeração flexível (ids de dispositivo repetidos)', () => {
-    const FLEXIVEL = { validacaoNumeracao: 'flexivel' as const };
-
+  describe('ids de dispositivo repetidos', () => {
     // Segundo "Art. 1º" idêntico ao primeiro, com caput, parágrafo, pena e alteração repetidos por herança.
     const comArtigoRepetido = (comExtras = true): any => {
       const entrada = novoDocumentoArticulado();
@@ -136,34 +134,28 @@ describe('Documento articulado — especificações 00 e 01', () => {
       return entrada;
     };
 
-    it('no modo rígido, recusa artigos repetidos com a mensagem de sempre', () => {
-      expect(() => lerDocumentoArticulado(comArtigoRepetido())).to.throw('identificadores de elementos inválidos ou repetidos');
-      expect(() => lerDocumentoArticulado(comArtigoRepetido(), { validacaoNumeracao: 'rigida' })).to.throw('repetidos');
+    it('aceita ids de dispositivo, caput, pena e alteração repetidos', () => {
+      expect(() => lerDocumentoArticulado(comArtigoRepetido())).not.to.throw();
+      expect(() => validarDocumentoArticulado(comArtigoRepetido())).not.to.throw();
     });
 
-    it('no modo flexível, aceita ids de dispositivo, caput, pena e alteração repetidos', () => {
-      expect(() => lerDocumentoArticulado(comArtigoRepetido(), FLEXIVEL)).not.to.throw();
-      expect(() => validarDocumentoArticulado(comArtigoRepetido(), FLEXIVEL)).not.to.throw();
-    });
-
-    it('no modo flexível, recusa id repetido fora da hierarquia', () => {
+    it('recusa id repetido fora da hierarquia', () => {
       const entrada = comArtigoRepetido();
       entrada.value.projetoNorma.norma.parteInicial.ementa.id = 'epigrafe';
-      expect(() => lerDocumentoArticulado(entrada, FLEXIVEL)).to.throw('repetidos');
+      expect(() => lerDocumentoArticulado(entrada)).to.throw('repetidos');
     });
 
-    it('no modo flexível, recusa id de hierarquia igual ao de outro elemento', () => {
+    it('recusa id de hierarquia igual ao de outro elemento', () => {
       const entrada = comArtigoRepetido();
       entrada.value.projetoNorma.norma.parteInicial.ementa.id = 'art1';
-      expect(() => lerDocumentoArticulado(entrada, FLEXIVEL)).to.throw('repetidos');
+      expect(() => lerDocumentoArticulado(entrada)).to.throw('repetidos');
     });
 
-    it('no modo flexível, o documento repetido sobrevive a salvar e reabrir', () => {
-      const projetoNorma = buildProjetoNormaFromJsonix(lerDocumentoArticulado(comArtigoRepetido(false), FLEXIVEL), true);
-      const salvo = criarDocumentoArticulado(projetoNorma, 'urn:lex:br:senado.federal:projeto.lei;pls:9999;999999', undefined, undefined, undefined, FLEXIVEL);
+    it('o documento repetido sobrevive a salvar e reabrir', () => {
+      const projetoNorma = buildProjetoNormaFromJsonix(lerDocumentoArticulado(comArtigoRepetido(false)), true);
+      const salvo = criarDocumentoArticulado(projetoNorma, 'urn:lex:br:senado.federal:projeto.lei;pls:9999;999999');
       const ids = salvo.value.projetoNorma.norma.articulacao.lXhier.map((a: any) => a.value.id);
       expect(ids).to.deep.equal(['art1', 'art1']);
-      expect(() => criarDocumentoArticulado(projetoNorma, 'urn:lex:br:senado.federal:projeto.lei;pls:9999;999999')).to.throw('repetidos');
     });
   });
 

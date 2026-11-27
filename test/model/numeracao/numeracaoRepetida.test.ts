@@ -3,7 +3,6 @@ import { Articulacao, Artigo, Dispositivo } from '../../../src/model/dispositivo
 import { createAlteracao, createArticulacao, criaDispositivo, criaDispositivoCabecaAlteracao } from '../../../src/model/lexml/dispositivo/dispositivoLexmlFactory';
 import { validaDispositivo } from '../../../src/model/lexml/dispositivo/dispositivoValidator';
 import { getIrregularidadeNumeracao, getIrregularidadesNumeracao, NumeracaoIrregular } from '../../../src/model/lexml/numeracao/numeracaoRepetida';
-import { registraValidacaoNumeracao } from '../../../src/model/lexml/numeracao/validacaoNumeracao';
 import { TipoDispositivo } from '../../../src/model/lexml/tipo/tipoDispositivo';
 import { AutoFix, TipoMensagem } from '../../../src/model/lexml/util/mensagem';
 
@@ -42,8 +41,6 @@ describe('Numeração repetida', () => {
   beforeEach(() => {
     articulacao = createArticulacao();
   });
-
-  afterEach(() => registraValidacaoNumeracao(undefined));
 
   describe('detecção', () => {
     it('em capítulos diferentes, só o segundo "Art. 5º" tem numeração repetida', () => {
@@ -231,15 +228,7 @@ describe('Numeração repetida', () => {
   });
 
   describe('mensagem de validação', () => {
-    it('no modo rígido não há a mensagem', () => {
-      novo(articulacao, TipoDispositivo.artigo.tipo, '5');
-      const art2 = novo(articulacao, TipoDispositivo.artigo.tipo, '5');
-
-      expect(mensagemRepetida(art2)).to.equal(undefined);
-    });
-
-    it('no modo flexível, só a 2ª ocorrência tem a mensagem de erro, com correção automática no texto principal', () => {
-      registraValidacaoNumeracao('flexivel');
+    it('só a 2ª ocorrência tem a mensagem de erro, com correção automática no texto principal', () => {
       const art1 = novo(articulacao, TipoDispositivo.artigo.tipo, '5');
       const art2 = novo(articulacao, TipoDispositivo.artigo.tipo, '5');
 
@@ -247,8 +236,7 @@ describe('Numeração repetida', () => {
       expect(mensagemRepetida(art2)).to.deep.include({ tipo: TipoMensagem.ERROR, descricao: 'Dispositivo com numeração repetida', fix: true });
     });
 
-    it('no modo flexível, o artigo de bloco de alteração não tem correção automática', () => {
-      registraValidacaoNumeracao('flexivel');
+    it('o artigo de bloco de alteração não tem correção automática', () => {
       const hospedeiro = novo(articulacao, TipoDispositivo.artigo.tipo, '1');
       createAlteracao(hospedeiro);
       const cabeca = criaDispositivoCabecaAlteracao(TipoDispositivo.artigo.tipo, hospedeiro.alteracoes!, undefined, 0) as Artigo;
@@ -264,7 +252,6 @@ describe('Numeração repetida', () => {
       ['Existente', false],
     ] as const) {
       it(`no bloco de alteração, parágrafos repetidos de pai "${pai}": correção automática = ${esperado}`, () => {
-        registraValidacaoNumeracao('flexivel');
         const hospedeiro = novo(articulacao, TipoDispositivo.artigo.tipo, '1');
         createAlteracao(hospedeiro);
         const cabeca = criaDispositivoCabecaAlteracao(TipoDispositivo.artigo.tipo, hospedeiro.alteracoes!, undefined, 0) as Artigo;
@@ -277,7 +264,6 @@ describe('Numeração repetida', () => {
     }
 
     it('a mensagem antiga de número igual no bloco de alteração permanece junto da nova', () => {
-      registraValidacaoNumeracao('flexivel');
       const hospedeiro = novo(articulacao, TipoDispositivo.artigo.tipo, '1');
       createAlteracao(hospedeiro);
       const cabeca = criaDispositivoCabecaAlteracao(TipoDispositivo.artigo.tipo, hospedeiro.alteracoes!, undefined, 0) as Artigo;
@@ -291,8 +277,7 @@ describe('Numeração repetida', () => {
       expect(descricoes).to.include('Dispositivo com numeração repetida');
     });
 
-    it('no modo flexível, cada irregularidade tem a mensagem do seu tipo, com correção automática', () => {
-      registraValidacaoNumeracao('flexivel');
+    it('cada irregularidade tem a mensagem do seu tipo, com correção automática', () => {
       const [a1, a3, a2, a4, a4A] = artigos(articulacao, ['1', '3', '2', '4', '4-1']);
 
       const mensagens = [a1, a3, a2, a4, a4A].map(a => validaDispositivo(a).filter(m => m.descricao?.startsWith('Dispositivo com')));
@@ -304,19 +289,7 @@ describe('Numeração repetida', () => {
       expect(mensagens[4]).to.deep.equal([{ tipo: TipoMensagem.ERROR, descricao: AutoFix.NUMERACAO_COMPLEMENTO, fix: true }]);
     });
 
-    it('no modo rígido, lacuna, fora de ordem e complemento também têm a mensagem, com correção automática', () => {
-      const [a1, a3, a2, a4, a4A] = artigos(articulacao, ['1', '3', '2', '4', '4-1']);
-
-      const descricoes = [a1, a3, a2, a4, a4A].map(a => validaDispositivo(a).filter(m => m.descricao?.startsWith('Dispositivo com')));
-
-      expect(descricoes[0]).to.deep.equal([]);
-      expect(descricoes[1]).to.deep.equal([{ tipo: TipoMensagem.ERROR, descricao: AutoFix.NUMERACAO_LACUNA, fix: true }]);
-      expect(descricoes[2]).to.deep.equal([{ tipo: TipoMensagem.ERROR, descricao: AutoFix.NUMERACAO_FORA_DE_ORDEM, fix: true }]);
-      expect(descricoes[3]).to.deep.equal([]);
-      expect(descricoes[4]).to.deep.equal([{ tipo: TipoMensagem.ERROR, descricao: AutoFix.NUMERACAO_COMPLEMENTO, fix: true }]);
-    });
-
-    it('no modo rígido, dois artigos repetidos de bloco de alteração não têm erro de numeração', () => {
+    it('dois artigos repetidos de bloco de alteração têm o erro de numeração repetida, sem correção', () => {
       const hospedeiro = novo(articulacao, TipoDispositivo.artigo.tipo, '1');
       createAlteracao(hospedeiro);
       const cabeca = criaDispositivoCabecaAlteracao(TipoDispositivo.artigo.tipo, hospedeiro.alteracoes!, undefined, 0) as Artigo;
@@ -324,11 +297,12 @@ describe('Numeração repetida', () => {
       const segundo = novo(hospedeiro.alteracoes!, TipoDispositivo.artigo.tipo, '5');
       segundo.isDispositivoAlteracao = true;
 
-      expect(validaDispositivo(segundo).filter(m => m.descricao?.startsWith('Dispositivo com'))).to.deep.equal([]);
+      expect(validaDispositivo(segundo).filter(m => m.descricao?.startsWith('Dispositivo com'))).to.deep.equal([
+        { tipo: TipoMensagem.ERROR, descricao: AutoFix.NUMERACAO_REPETIDA, fix: false },
+      ]);
     });
 
     it('as mensagens do bloco de alteração permanecem junto da de lacuna no pai "Novo"', () => {
-      registraValidacaoNumeracao('flexivel');
       const cabeca = blocoDeAlteracao(articulacao, 'Novo');
       novo(cabeca, TipoDispositivo.paragrafo.tipo, '1');
       const terceiro = novo(cabeca, TipoDispositivo.paragrafo.tipo, '3');

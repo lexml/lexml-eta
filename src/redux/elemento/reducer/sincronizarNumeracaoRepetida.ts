@@ -1,7 +1,6 @@
 import { Alerta } from '../../../model/alerta/alerta';
 import { createElementoValidado } from '../../../model/elemento/elementoUtil';
 import { getIrregularidadesNumeracao, MENSAGEM_NUMERACAO_IRREGULAR, NumeracaoIrregular } from '../../../model/lexml/numeracao/numeracaoRepetida';
-import { isValidacaoNumeracaoFlexivel } from '../../../model/lexml/numeracao/validacaoNumeracao';
 import { TipoMensagem } from '../../../model/lexml/util/mensagem';
 import { buscarDispositivoPorUuid } from '../../../model/remissao/sincronizarRemissoes';
 import { State, StateEvent, StateType } from '../../state';
@@ -11,15 +10,13 @@ export const ALERTA_NUMERACAO_IRREGULAR = 'alerta-global-numeracao-irregular';
 const alertaNumeracaoIrregular = (): Alerta => ({ id: ALERTA_NUMERACAO_IRREGULAR, tipo: TipoMensagem.CRITICAL, mensagem: MENSAGEM_NUMERACAO_IRREGULAR, podeFechar: false });
 
 /**
- * Recalcula a numeração irregular (com complemento, com lacuna ou fora de ordem nos dois modos; repetida só no flexível) depois de toda ação:
+ * Recalcula a numeração irregular (repetida, com complemento, com lacuna ou fora de ordem) depois de toda ação:
  * atualiza o alerta global e revalida os dispositivos que entraram, saíram ou mudaram de tipo, inclusive os que a ação não tocou.
  */
 export const sincronizarNumeracaoIrregular = (state: State, anteriores: Record<number, NumeracaoIrregular> | undefined, actionType: string): State => {
   const temAlerta = !!state.ui?.alertas?.some(a => a.id === ALERTA_NUMERACAO_IRREGULAR);
-  const flexivel = isValidacaoNumeracaoFlexivel();
   const atuais = new Map<number, NumeracaoIrregular>();
-  // A repetição só é avisada no modo flexível; os demais casos, nos dois modos.
-  state.articulacao && getIrregularidadesNumeracao(state.articulacao).forEach((tipo, uuid) => (flexivel || tipo !== 'repetida') && atuais.set(uuid, tipo));
+  state.articulacao && getIrregularidadesNumeracao(state.articulacao).forEach((tipo, uuid) => atuais.set(uuid, tipo));
   const anteriorDe = anteriores ?? {};
 
   state.numeracaoIrregular = {};

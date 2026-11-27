@@ -13,7 +13,6 @@ import { completarRegistroRemissoes } from '../../../../src/redux/elemento/reduc
 import { UndoAction } from '../../../../src/model/lexml/acao/undoAction';
 import { validarArticulacaAction } from '../../../../src/model/lexml/acao/validarArticulacaoAction';
 import { buildProjetoNormaFromJsonix } from '../../../../src/model/lexml/documento/conversor/buildProjetoNormaFromJsonix';
-import { registraValidacaoNumeracao } from '../../../../src/model/lexml/numeracao/validacaoNumeracao';
 import { AutoFix } from '../../../../src/model/lexml/util/mensagem';
 import { ALERTA_NUMERACAO_IRREGULAR, sincronizarNumeracaoIrregular } from '../../../../src/redux/elemento/reducer/sincronizarNumeracaoRepetida';
 import { elementoReducer } from '../../../../src/redux/elemento/reducer/elementoReducer';
@@ -40,15 +39,12 @@ const documento = (comIncisos = false): any => {
 let state: State;
 
 const abre = (comIncisos = false): void => {
-  const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(documento(comIncisos), { validacaoNumeracao: 'flexivel' }), true);
+  const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(documento(comIncisos)), true);
   state = elementoReducer(undefined, { type: ABRIR_ARTICULACAO, articulacao: modelo.articulacao!, classificacao: ClassificacaoDocumento.NORMA });
 };
 
 const abreComArtigos = (artigos: [rotulo: string, id: string][]): void => {
-  const modelo = buildProjetoNormaFromJsonix(
-    lerDocumentoArticulado(novoDocumentoComArtigos(artigos.map(([rotulo, id]) => ({ rotulo, id }))), { validacaoNumeracao: 'flexivel' }),
-    true
-  );
+  const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(novoDocumentoComArtigos(artigos.map(([rotulo, id]) => ({ rotulo, id })))), true);
   state = elementoReducer(undefined, { type: ABRIR_ARTICULACAO, articulacao: modelo.articulacao!, classificacao: ClassificacaoDocumento.NORMA });
 };
 
@@ -68,10 +64,7 @@ const artigo = (i: number): Artigo => state.articulacao!.artigos[i] as Artigo;
 const irregulares = (): Record<number, string> => state.numeracaoIrregular ?? {};
 const qtdIrregulares = (): number => Object.keys(irregulares()).length;
 
-describe('Numeração repetida: reavaliação a cada ação (modo flexível)', () => {
-  beforeEach(() => registraValidacaoNumeracao('flexivel'));
-  afterEach(() => registraValidacaoNumeracao(undefined));
-
+describe('Numeração repetida: reavaliação a cada ação', () => {
   it('abrir com numeração repetida produz o alerta e o mapa', () => {
     abre();
 
@@ -175,18 +168,7 @@ describe('Numeração repetida: reavaliação a cada ação (modo flexível)', (
     expect(alertas()).to.equal(1);
   });
 
-  it('no modo rígido, a repetição não produz alerta nem mapa', () => {
-    abre();
-    registraValidacaoNumeracao('rigida');
-
-    despacha(validarArticulacaAction.execute());
-
-    expect(alertas()).to.equal(0);
-    expect(irregulares()).to.deep.equal({});
-  });
-
-  it('no modo rígido, abrir 1, 3, 4 produz o alerta e o mapa só com a lacuna; incluir um artigo retira o alerta', () => {
-    registraValidacaoNumeracao('rigida');
+  it('abrir 1, 3, 4 produz o alerta e o mapa só com a lacuna; incluir um artigo retira o alerta', () => {
     abreComArtigos([
       ['Art. 1º', 'art1'],
       ['Art. 3º', 'art3'],
@@ -205,7 +187,6 @@ describe('Numeração repetida: reavaliação a cada ação (modo flexível)', (
 
   describe('robustez: remissão para artigo repetido e operações de edição', () => {
     const URN = 'urn:lex:br:senado.federal:projeto.lei;pls:9999;999999';
-    const FLEXIVEL = { validacaoNumeracao: 'flexivel' as const };
 
     const abreComRemissao = (): void => {
       const entrada = documento();
@@ -216,7 +197,7 @@ describe('Numeração repetida: reavaliação a cada ação (modo flexível)', (
         { name: { namespaceURI: NS, localPart: 'Remissao' }, value: { TYPE_NAME: 'br_gov_lexml__1.Remissao', href: 'art1', content: ['art. 1º'] } },
         '.',
       ];
-      const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(entrada, FLEXIVEL), true);
+      const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(entrada), true);
       state = elementoReducer(undefined, { type: ABRIR_ARTICULACAO, articulacao: modelo.articulacao!, classificacao: ClassificacaoDocumento.NORMA });
     };
 
@@ -233,14 +214,7 @@ describe('Numeração repetida: reavaliação a cada ação (modo flexível)', (
 
     it('salva os ids repetidos, e incluir, remover, mover, desfazer e refazer não lançam exceção', () => {
       abreComRemissao();
-      const salvo = criarDocumentoArticulado(
-        state.articulacao!.projetoNorma!,
-        URN,
-        completarRegistroRemissoes(state.articulacao!, state.remissoes ?? {}),
-        undefined,
-        undefined,
-        FLEXIVEL
-      );
+      const salvo = criarDocumentoArticulado(state.articulacao!.projetoNorma!, URN, completarRegistroRemissoes(state.articulacao!, state.remissoes ?? {}));
       expect(salvo.value.projetoNorma.norma.articulacao.lXhier.map((a: any) => a.value.id)).to.deep.equal(['art1', 'art1']);
 
       expect(() => {
