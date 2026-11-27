@@ -144,13 +144,13 @@ A proposição traz duas datas (#1034, **BREAKING**):
 
 ### 4.3 `getDocumentoArticulado(): DocumentoArticulado`
 
-Exporta o documento no formato de intercâmbio LexML (JSON Jsonix), incluindo os grupos de metadados do LexEdit já implementados: data e hora da exportação (`dataUltimaModificacao`, `xsd:dateTime` com fuso e precisão de segundos, gerada a cada chamada), opções de impressão, local e data do fecho, autoria de parlamentares, anexos (só os metadados, veja a seção 5.1) e remissões internas inválidas. O atributo de data é ignorado ao abrir e não é mantido no estado de edição. Lança `Error('Inicialize um documento antes de salvar.')` se nada foi aberto. No modo rígido de validação de numeração (seção 5.2), lança erro se houver ids de dispositivo repetidos; no modo flexível grava os ids como estão. Nos dois modos, com numeração irregular (seção 5.3), acrescenta a pendência "Existem dispositivos com numeração irregular.".
+Exporta o documento no formato de intercâmbio LexML (JSON Jsonix), incluindo os grupos de metadados do LexEdit já implementados: data e hora da exportação (`dataUltimaModificacao`, `xsd:dateTime` com fuso e precisão de segundos, gerada a cada chamada), opções de impressão, local e data do fecho, autoria de parlamentares, anexos (só os metadados, veja a seção 5.1) e remissões internas inválidas. O atributo de data é ignorado ao abrir e não é mantido no estado de edição. Lança `Error('Inicialize um documento antes de salvar.')` se nada foi aberto. Grava ids de dispositivo repetidos como estão (seção 5.2) e, com numeração irregular (seção 5.3), acrescenta a pendência "Existem dispositivos com numeração irregular.".
 
 Diferença em relação a `getProposicao()`: aqui o resultado é **um arquivo LexML autocontido**, que o próprio editor sabe reabrir; `getProposicao()` é o modelo interno do editor (inclui revisões, notas de rodapé, justificação etc.), que não passa pelo formato LexML.
 
 ### 4.4 `abrirDocumentoArticulado(entrada): Promise<void>`
 
-Abre um documento exportado por `getDocumentoArticulado()`. Aceita o objeto Jsonix ou o seu texto JSON. O documento é **validado antes de alterar o editor**: se for inválido, emite `fatalError`, lança `Error` (por exemplo, URN sem ano e número, documento de outra casa legislativa, articulação ausente, ids repetidos, a menos que o modo flexível de numeração esteja configurado — seção 5.2) e o editor segue intacto. Documento de outra casa legislativa é recusado com `Error("Documento de outra casa legislativa não é suportado neste editor (autoridade '...').")`; as autoridades aceitas por casa são as do vocabulário (`SF` aceita `senado.federal`, `congresso.nacional` e `federal`; `CD`, `camara.deputados`, `congresso.nacional` e `federal`). Depois da abertura, aplica ao formulário os metadados do arquivo (modo de anexo de parecer, URN do documento referenciado, opções de impressão, data, local, destino e autoria), preenche `outrosMetadados` e exibe na aba "Anexos" os anexos do arquivo. `dataUltimaModificacao` é ignorada ao abrir. Os padrões da sessão (`autoriaPadrao`, `opcoesImpressaoPadrao`) **não** se aplicam: valem os valores do arquivo.
+Abre um documento exportado por `getDocumentoArticulado()`. Aceita o objeto Jsonix ou o seu texto JSON. O documento é **validado antes de alterar o editor**: se for inválido, emite `fatalError`, lança `Error` (por exemplo, URN sem ano e número, documento de outra casa legislativa, articulação ausente, ids repetidos fora dos dispositivos) e o editor segue intacto. Documento de outra casa legislativa é recusado com `Error("Documento de outra casa legislativa não é suportado neste editor (autoridade '...').")`; as autoridades aceitas por casa são as do vocabulário (`SF` aceita `senado.federal`, `congresso.nacional` e `federal`; `CD`, `camara.deputados`, `congresso.nacional` e `federal`). Depois da abertura, aplica ao formulário os metadados do arquivo (modo de anexo de parecer, URN do documento referenciado, opções de impressão, data, local, destino e autoria), preenche `outrosMetadados` e exibe na aba "Anexos" os anexos do arquivo. `dataUltimaModificacao` é ignorada ao abrir. Os padrões da sessão (`autoriaPadrao`, `opcoesImpressaoPadrao`) **não** se aplicam: valem os valores do arquivo.
 
 **Tipo "não suportado".** Se a URN não for de proposição suportada (por exemplo, uma medida provisória ou uma norma), o documento abre normalmente, mas sem os formulários de destino e de autoria (os valores do arquivo são ignorados e gravados vazios ao salvar), com um erro na aba de avisos ("Este tipo de documento não é completamente suportado pelo editor.") e a pendência correspondente em `lexedit:Pendencias`. O erro não impede a edição nem o salvamento.
 
@@ -231,35 +231,29 @@ await elLexmlEta.alterarDadosBasicos({
 | `onUploadAnexo`, `onDeleteAnexo`, `onObterAnexoBlob`, `onVisualizarAnexo` | funções? | — | Callbacks com os quais o host armazena e entrega os arquivos anexados. Veja a seção 5.1. |
 | `tamanhoMaximoImagem` | `number` | `2048` | Tamanho máximo de uma imagem inserida, em KB (2 MB). |
 | `identificarRemissaoExterna` | `boolean` | `true` | Detecção automática de remissões externas. Com `false`, o editor não roda a detecção nem inicia o worker do lexml-linker (seção 9). |
-| `validacaoNumeracao` | `'rigida' \| 'flexivel'` | `'rigida'` | Modo de validação de numeração dos dispositivos. Ausente ou desconhecido vale `'rigida'`. Veja a seção 5.2. |
 
 O vocabulário da casa é (re)montado quando `lexmlEtaConfig` é atribuída com outra casa, portanto atribua a configuração **antes** de `novaProposicao`/`abrirDocumentoArticulado`. O vocabulário é estático (uma instância do componente por página). A casa restringe as siglas de proposição nova e as listas de tipos; URNs de normas citadas ou alteradas resolvem em qualquer autoridade (inclusive da outra casa), mas o documento em edição precisa ser da casa do editor (seção 4.1).
 
 O usuário, a paginação e os padrões ficam na configuração da sessão e **sobrevivem** à troca de documento. O modo de anexo de parecer, ao contrário, é do **documento** (seção 9).
 
-### 5.2 Validação de numeração: `validacaoNumeracao`
+### 5.2 Numeração repetida
 
-O modo trata da **numeração repetida**. As demais irregularidades de numeração valem nos dois modos (seção 5.3).
+O editor aceita, abre, edita e salva documentos com numeração repetida (por exemplo, dois "Art. 5º"), comuns em documentos importados ou legados. Não há configuração: a propriedade `validacaoNumeracao`, que escolhia entre os modos rígido e flexível, foi removida (**BREAKING** para o host em TypeScript, que deve apagá-la da configuração; em JavaScript ela é apenas ignorada). A repetição é uma das irregularidades de numeração da seção 5.3:
 
-- **Rígida (padrão).** Um documento com ids de dispositivo repetidos (por exemplo, dois "Art. 5º") é recusado ao abrir (`novaProposicao` com `documentoModelo`, `abrirDocumentoArticulado` e `alterarDadosBasicos`) e ao salvar.
-- **Flexível.** Abre, edita e salva documentos com numeração repetida, que passam a ser uma das irregularidades de numeração da seção 5.3:
-  - o erro "Dispositivo com numeração repetida" aparece da 2ª ocorrência em diante, **só no dispositivo que causa a repetição** (o descendente que repete por herança não recebe o erro);
-  - onde a renumeração automática existe (texto principal e filhos de pai "Novo" na norma alterada), o erro oferece "Corrigir agora". Artigo de bloco de alteração e filhos de pai "Existente" não têm a correção: use "Renumerar".
+- o erro "Dispositivo com numeração repetida" aparece da 2ª ocorrência em diante, **só no dispositivo que causa a repetição** (o descendente que repete por herança não recebe o erro);
+- onde a renumeração automática existe (texto principal e filhos de pai "Novo" na norma alterada), o erro oferece "Corrigir agora". Artigo de bloco de alteração e filhos de pai "Existente" não têm a correção: use "Renumerar".
 
-O modo é lido da configuração **no início de cada documento** (`novaProposicao`, `abrirDocumentoArticulado` e `alterarDadosBasicos`) e vale até o próximo: mudar a configuração no meio da edição não afeta o documento aberto. Uma chamada recusada não muda o modo do documento em edição.
+Documentos com ids de dispositivo repetidos que antes eram recusados sem configuração (`novaProposicao` com `documentoModelo`, `abrirDocumentoArticulado`, `alterarDadosBasicos` e salvar) passam a ser aceitos.
 
-Limitações do modo flexível:
+Limitações:
 
 - os ids de dispositivo repetidos são gravados **como estão**, e o XML convertido a partir desse arquivo **não valida** pelo esquema (`xsd:ID`). O host não pode exigir essa validação para documentos com a pendência;
 - só os ids de dispositivo, caput, pena e alteração podem se repetir. Repetição nos demais ids (remissão, revisão, comentário, tabela) continua recusada;
-- remissão interna, comentário da articulação e situação na norma vigente que apontam para um id repetido resolvem para a **1ª ocorrência**;
-- o arquivo salvo com numeração repetida só abre no modo flexível.
-
-Os utilitários de arquivo (seção 7) também validam em modo rígido por padrão: quem usa o modo flexível deve passar `{ validacaoNumeracao: 'flexivel' }`.
+- remissão interna, comentário da articulação e situação na norma vigente que apontam para um id repetido resolvem para a **1ª ocorrência**.
 
 ### 5.3 Numeração irregular
 
-Documentos importados ou legados podem trazer a numeração fora da sequência que o editor gera. **Nos dois modos**, o editor avisa três casos, além da repetição (só no modo flexível, seção 5.2):
+Documentos importados ou legados podem trazer a numeração fora da sequência que o editor gera. O editor avisa a repetição (seção 5.2) e mais três casos:
 
 | Caso | Quando | Erro no dispositivo |
 |---|---|---|
@@ -268,10 +262,10 @@ Documentos importados ou legados podem trazer a numeração fora da sequência q
 | Fora de ordem | O número é menor que esse esperado | Dispositivo com numeração fora de ordem |
 
 - O erro aparece **só no dispositivo que causa a irregularidade**: em 1, 3, 2, 4, o art. 3 tem lacuna, o art. 2 está fora de ordem e o art. 4 não tem erro. Em 3, 3-A, 4, só o 3-A tem erro.
-- Quando mais de um caso vale para o mesmo dispositivo, prevalece a repetição (no modo flexível), depois o complemento, depois a lacuna ou fora de ordem.
+- Quando mais de um caso vale para o mesmo dispositivo, prevalece a repetição, depois o complemento, depois a lacuna ou fora de ordem.
 - Os três casos só são avaliados nos grupos de numeração automática: os artigos do texto principal e os filhos de pai "Novo" na norma alterada. Grupo com omissis não é avaliado.
 - Os três casos oferecem "Corrigir agora", que renumera o grupo **pela posição**, sem mudar a ordem nem o texto, recalcula os ids dos descendentes e pode ser desfeita. Se o erro estiver na ordem, mova o dispositivo antes de corrigir.
-- Enquanto houver qualquer irregularidade (inclusive a repetição, no modo flexível), a aba Avisos exibe o alerta crítico "Existem dispositivos com numeração irregular.", sem botão de fechar. A pendência de mesmo texto vai em `Proposicao.pendenciasPreenchimento` e em `lexedit:Pendencias` do arquivo (logo depois da de justificação), para constar no PDF. Ao abrir, a pendência gravada não é lida: é recalculada.
+- Enquanto houver qualquer irregularidade (inclusive a repetição), a aba Avisos exibe o alerta crítico "Existem dispositivos com numeração irregular.", sem botão de fechar. A pendência de mesmo texto vai em `Proposicao.pendenciasPreenchimento` e em `lexedit:Pendencias` do arquivo (logo depois da de justificação), para constar no PDF. Ao abrir, a pendência gravada não é lida: é recalculada.
 - O alerta, a pendência e os erros são reavaliados depois de toda ação, inclusive desfazer e refazer.
 
 ### Serviços esperados
@@ -330,14 +324,14 @@ Exportados por `@lexml/lexml-eta` para o fluxo "salvar/abrir arquivo" (usados pe
 
 | Função | Descrição |
 |---|---|
-| `salvarArquivoDocumentoArticulado(documento, opcoes?)` | Baixa o documento como `.json` pelo navegador. |
-| `abrirArquivoDocumentoArticulado(opcoes?)` | Abre o seletor de arquivos e devolve o `DocumentoArticulado` lido (ou `undefined` se cancelado). |
-| `lerArquivoDocumentoArticulado(blob, opcoes?)` | Lê e valida um `Blob`/`File`. |
-| `lerDocumentoArticulado(entrada, opcoes?)` | Valida um objeto ou texto JSON. |
-| `serializarDocumentoArticulado(documento, opcoes?)` | Serializa para texto JSON. |
+| `salvarArquivoDocumentoArticulado(documento)` | Baixa o documento como `.json` pelo navegador. |
+| `abrirArquivoDocumentoArticulado()` | Abre o seletor de arquivos e devolve o `DocumentoArticulado` lido (ou `undefined` se cancelado). |
+| `lerArquivoDocumentoArticulado(blob)` | Lê e valida um `Blob`/`File`. |
+| `lerDocumentoArticulado(entrada)` | Valida um objeto ou texto JSON. |
+| `serializarDocumentoArticulado(documento)` | Serializa para texto JSON. |
 | `nomeArquivoDocumentoArticulado(documento)` | Nome sugerido para o arquivo. |
 
-`opcoes` é `{ validacaoNumeracao?: 'rigida' | 'flexivel' }` (padrão `'rigida'`; seção 5.2). Passe o mesmo valor da configuração do componente.
+Os utilitários aceitam ids de dispositivo repetidos (seção 5.2). Versões anteriores aceitavam um argumento `{ validacaoNumeracao }`, removido: **BREAKING** para o host em TypeScript, que deve apagar o argumento.
 
 Fluxo típico:
 
