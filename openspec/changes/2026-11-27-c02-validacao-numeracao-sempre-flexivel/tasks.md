@@ -16,6 +16,6 @@ O `tsc` do projeto compila `src`, `test`, `demo` e `cypress` juntos: as subtaref
 
 ## 3. Verificação integrada
 
-- [ ] 3.1 Rodar a suíte unitária completa (`npm test`) e tratar falhas de testes fora da numeração que dependiam do rígido sem declarar (design, risco dos testes existentes): ajustar a expectativa quando os ids repetidos forem incidentais à fixture. Verificar que a suíte passa e listar, na pausa, os testes ajustados e o motivo.
-- [ ] 3.2 Rodar a integração com o CLI real (`npm run test:documento-articulado:xml`, com `JSONIX_LEXML_CLI` apontando para o 2.4.0) e confirmar que os cenários de ids repetidos continuam passando sem as opções.
-- [ ] 3.3 No arquivamento, atualizar o `## Purpose` de `openspec/specs/numeracao-repetida/spec.md`, que ainda cita o "modo de validação de numeração" e o "modo flexível" (o delta não altera o Purpose). Verificar com `openspec validate numeracao-repetida --type spec --strict`.
+- [x] 3.1 Rodar a suíte unitária completa (`npm test`) e tratar falhas de testes fora da numeração que dependiam do rígido sem declarar (design, risco dos testes existentes): ajustar a expectativa quando os ids repetidos forem incidentais à fixture. Verificar que a suíte passa e listar, na pausa, os testes ajustados e o motivo.
+- [x] 3.2 Rodar a integração com o CLI real (`npm run test:documento-articulado:xml`, com `JSONIX_LEXML_CLI` apontando para o 2.4.0) e confirmar que os cenários de ids repetidos continuam passando sem as opções.
+- [x] 3.3 No arquivamento, atualizar o `## Purpose` de `openspec/specs/numeracao-repetida/spec.md`, que ainda cita o "modo de validação de numeração" e o "modo flexível" (o delta não altera o Purpose). Verificar com `openspec validate numeracao-repetida --type spec --strict`.

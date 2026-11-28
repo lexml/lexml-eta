@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define o modo de validação de numeração dos dispositivos e o tratamento, no modo flexível, de proposições com dispositivos de numeração repetida, para que possam ser abertas, editadas e corrigidas no editor.
+Define o tratamento, no editor, de proposições com dispositivos de numeração repetida e das demais irregularidades de numeração (complemento, lacuna e fora de ordem), para que possam ser abertas, editadas e corrigidas no editor.
 
 ## Requirements
 
