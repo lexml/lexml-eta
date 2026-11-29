@@ -158,7 +158,7 @@ Quando houver mais de uma pendência a gravar, o sistema SHALL gravar, nesta ord
 - **THEN** a lista de pendências do arquivo salvo contém exatamente "Corrigir remissões internas inválidas.", "Remover comentários." e "Resolver marcas de revisão de texto.", nessa ordem
 
 #### Scenario: Numeração repetida entre justificação e remissões
-- **WHEN** o usuário salva, no modo flexível, um documento com a justificação obrigatória vazia, dois "Art. 5º" e uma remissão interna inválida
+- **WHEN** o usuário salva um documento com a justificação obrigatória vazia, dois "Art. 5º" e uma remissão interna inválida
 - **THEN** a lista de pendências do arquivo salvo contém exatamente "Não foi informado um texto de justificação.", "Existem dispositivos com numeração irregular." e "Corrigir remissões internas inválidas.", nessa ordem
 
 ### Requirement: Serialização das opções de impressão
@@ -711,30 +711,15 @@ Ao salvar, o sistema SHALL gravar cada sequência de comentários de um disposit
 - **WHEN** o usuário salva no modo anexo de parecer um documento com uma sequência no art. 1º
 - **THEN** o arquivo salvo contém `Comentarios` com a sequência do art. 1º e a pendência "Remover comentários."
 
-### Requirement: Identificadores de dispositivo repetidos ao salvar
-No modo flexível de validação de numeração (ver `numeracao-repetida`), o sistema SHALL gerar o arquivo mesmo quando dispositivos tiverem identificadores repetidos, e SHALL gravar esses identificadores como estão, sem desambiguá-los. No modo rígido, a tentativa de salvar um documento com identificadores repetidos SHALL falhar com erro descritivo, que é propagado à aplicação consumidora.
-
-#### Scenario: Salvar com artigos repetidos no modo flexível
-- **WHEN** o usuário salva, no modo flexível, um documento com dois "Art. 5º"
-- **THEN** o arquivo é gerado, e os dois artigos têm o `id` `art5`
-
-#### Scenario: Ida e volta no modo flexível
-- **WHEN** o arquivo salvo no modo flexível com dois "Art. 5º" é reaberto no modo flexível
-- **THEN** os dois artigos são reabertos, e o segundo exibe o erro de numeração repetida
-
-#### Scenario: Salvar com identificadores repetidos no modo rígido
-- **WHEN** o usuário salva, no modo rígido, um documento em que dois artigos irmãos de um bloco de alteração foram renumerados para o mesmo número
-- **THEN** o arquivo não é gerado e o erro de identificadores repetidos é propagado à aplicação consumidora
-
 ### Requirement: Pendência de numeração repetida
-Enquanto houver dispositivo com complemento na numeração, com lacuna na numeração ou com numeração fora de ordem, ou, no modo flexível, com numeração repetida, o sistema SHALL incluir, na lista de pendências dos metadados do LexEdit do arquivo salvo, um único item "Existem dispositivos com numeração irregular.". A condição SHALL ser a mesma do alerta de numeração irregular da aba Avisos. Ao abrir um documento, a pendência gravada SHALL NOT ser usada para reconstruir o estado do editor.
+Enquanto houver dispositivo com numeração repetida, com complemento na numeração, com lacuna na numeração ou com numeração fora de ordem, o sistema SHALL incluir, na lista de pendências dos metadados do LexEdit do arquivo salvo, um único item "Existem dispositivos com numeração irregular.". A condição SHALL ser a mesma do alerta de numeração irregular da aba Avisos. Ao abrir um documento, a pendência gravada SHALL NOT ser usada para reconstruir o estado do editor.
 
 #### Scenario: Pendência presente com numeração repetida
-- **WHEN** o usuário salva, no modo flexível, um documento com dois "Art. 5º"
+- **WHEN** o usuário salva um documento com dois "Art. 5º"
 - **THEN** o arquivo salvo contém, na lista de pendências, o item "Existem dispositivos com numeração irregular."
 
 #### Scenario: Pendência presente com lacuna e fora de ordem
-- **WHEN** o usuário salva, em qualquer dos modos, um documento com os artigos 1, 3, 2 e 4, nessa ordem
+- **WHEN** o usuário salva um documento com os artigos 1, 3, 2 e 4, nessa ordem
 - **THEN** o arquivo salvo contém, uma única vez, o item "Existem dispositivos com numeração irregular."
 
 #### Scenario: Pendência ausente depois da correção
@@ -742,9 +727,24 @@ Enquanto houver dispositivo com complemento na numeração, com lacuna na numera
 - **THEN** o arquivo salvo não contém o item "Existem dispositivos com numeração irregular."
 
 #### Scenario: Pendência gravada não é lida ao abrir
-- **WHEN** o usuário abre, no modo flexível, um arquivo cuja lista de pendências contém "Existem dispositivos com numeração irregular.", mas cuja numeração não tem irregularidade
+- **WHEN** o usuário abre um arquivo cuja lista de pendências contém "Existem dispositivos com numeração irregular.", mas cuja numeração não tem irregularidade
 - **THEN** a aba Avisos não exibe o alerta de numeração irregular
 
 #### Scenario: Pendência antiga gravada não é lida ao abrir
-- **WHEN** o usuário abre, no modo flexível, um arquivo salvo antes desta mudança, cuja lista de pendências contém "Existem dispositivos com numeração repetida.", mas cuja numeração não tem irregularidade
+- **WHEN** o usuário abre um arquivo salvo antes da mudança de numeração irregular, cuja lista de pendências contém "Existem dispositivos com numeração repetida.", mas cuja numeração não tem irregularidade
 - **THEN** a aba Avisos não exibe o alerta de numeração irregular
+
+### Requirement: Gravação de identificadores de dispositivo repetidos
+O sistema SHALL gerar o arquivo mesmo quando dispositivos tiverem identificadores repetidos (ver `numeracao-repetida`), e SHALL gravar esses identificadores como estão, sem desambiguá-los. A tentativa de salvar um documento em que se repetem identificadores de outros elementos SHALL continuar a falhar com erro descritivo, que é propagado à aplicação consumidora.
+
+#### Scenario: Salvar com artigos repetidos
+- **WHEN** o usuário salva um documento com dois "Art. 5º"
+- **THEN** o arquivo é gerado, e os dois artigos têm o `id` `art5`
+
+#### Scenario: Ida e volta com artigos repetidos
+- **WHEN** o arquivo salvo com dois "Art. 5º" é reaberto
+- **THEN** os dois artigos são reabertos, e o segundo exibe o erro de numeração repetida
+
+#### Scenario: Salvar com artigos de bloco de alteração renumerados para o mesmo número
+- **WHEN** o usuário salva um documento em que dois artigos irmãos de um bloco de alteração foram renumerados para o mesmo número
+- **THEN** o arquivo é gerado com os dois identificadores iguais, e a lista de pendências contém "Existem dispositivos com numeração irregular."

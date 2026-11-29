@@ -19,7 +19,6 @@ import {
 import { AutoFix, Mensagem, TipoMensagem } from '../util/mensagem';
 import { comparaNumeracao, hasRotuloPendente, podeRenumerarDispositivo } from './numeracaoUtil';
 import { getIrregularidadeNumeracao, NumeracaoIrregular } from './numeracaoRepetida';
-import { isValidacaoNumeracaoFlexivel } from './validacaoNumeracao';
 
 const AUTOFIX_DA_IRREGULARIDADE: Record<NumeracaoIrregular, AutoFix> = {
   repetida: AutoFix.NUMERACAO_REPETIDA,
@@ -181,9 +180,7 @@ export const validaNumeracaoDispositivoAlteracao = (dispositivo: Dispositivo): M
 
 export const validaNumeracao = (dispositivo: Dispositivo): Mensagem[] => {
   const mensagens = isDispositivoAlteracao(dispositivo) ? validaNumeracaoDispositivoAlteracao(dispositivo) : validaNumeracaoDispositivo(dispositivo);
-  const encontrada = getIrregularidadeNumeracao(dispositivo);
-  // A repetição só é avisada no modo flexível; no rígido, o arquivo com ids repetidos nem é aberto.
-  const irregularidade = encontrada === 'repetida' && !isValidacaoNumeracaoFlexivel() ? undefined : encontrada;
+  const irregularidade = getIrregularidadeNumeracao(dispositivo);
   if (irregularidade) {
     // A repetição só tem correção onde a renumeração automática existe; os demais casos só são avaliados nesses grupos.
     const fix = irregularidade !== 'repetida' || (isArtigo(dispositivo) ? !isDispositivoAlteracao(dispositivo) : podeRenumerarFilhosAutomaticamente(dispositivo.pai!));

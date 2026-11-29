@@ -77,7 +77,7 @@ export interface State {
   mensagensCritical?: Array<string>;
   remissoes?: Record<number, RemissaoInternaValue[]>;
   remissoesExternas?: Record<string, RemissaoExternaValue>;
-  // Irregularidade de numeração por uuid (repetida só no modo flexível); recalculado a cada ação.
+  // Irregularidade de numeração por uuid; recalculado a cada ação.
   numeracaoIrregular?: Record<number, NumeracaoIrregular>;
 }
 

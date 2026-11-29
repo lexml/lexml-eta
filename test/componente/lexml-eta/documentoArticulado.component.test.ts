@@ -1,5 +1,6 @@
 import { expect, fixture } from '@open-wc/testing';
-import { LexmlEtaConfig, type LexmlEtaComponent } from '../../../src';
+import '../../../src';
+import type { LexmlEtaComponent } from '../../../src';
 import { DOCUMENTO_PADRAO } from '../../../src/model/lexml/documento/modelo/documentoPadrao';
 import { rootStore } from '../../../src/redux/store';
 import { encodeHtml } from '../../../src/util/string-util';
@@ -17,7 +18,6 @@ import { removerAlerta } from '../../../src/model/alerta/acao/removerAlerta';
 import { validarArticulacaAction } from '../../../src/model/lexml/acao/validarArticulacaoAction';
 import { autofixAction } from '../../../src/model/lexml/acao/autoFixAction';
 import { AutoFix } from '../../../src/model/lexml/util/mensagem';
-import { registraValidacaoNumeracao } from '../../../src/model/lexml/numeracao/validacaoNumeracao';
 import {
   congelarRelogio,
   DATA_ULTIMA_MODIFICACAO_CONGELADA,
@@ -698,11 +698,8 @@ describe('ETA — salvar e abrir documento articulado', () => {
           ],
         },
       });
-      component.lexmlEtaConfig = Object.assign(new LexmlEtaConfig(), { validacaoNumeracao: 'flexivel' });
       await component.abrirDocumentoArticulado(entrada);
     });
-
-    afterEach(() => registraValidacaoNumeracao(undefined));
 
     it('alerta e pendência coincidem e somem depois da correção', () => {
       revalida();
@@ -740,29 +737,25 @@ describe('ETA — salvar e abrir documento articulado', () => {
       expect(pendenciasDaProposicao()).to.not.include(MSG);
     });
 
-    for (const modo of ['rigida', 'flexivel'] as const) {
-      it(`no modo ${modo}, salvar os artigos 1, 3, 2 e 4 grava a pendência uma única vez, e ela some depois da correção`, async () => {
-        component.lexmlEtaConfig = Object.assign(new LexmlEtaConfig(), { validacaoNumeracao: modo });
-        const rotulos = ['Art. 1º', 'Art. 3º', 'Art. 2º', 'Art. 4º'];
-        await component.abrirDocumentoArticulado(novoDocumentoComArtigos(rotulos.map(rotulo => ({ rotulo, id: `art${rotulo.replace(/\D/g, '')}`, texto: `Texto do ${rotulo}.` }))));
+    it('salvar os artigos 1, 3, 2 e 4 grava a pendência uma única vez, e ela some depois da correção', async () => {
+      const rotulos = ['Art. 1º', 'Art. 3º', 'Art. 2º', 'Art. 4º'];
+      await component.abrirDocumentoArticulado(novoDocumentoComArtigos(rotulos.map(rotulo => ({ rotulo, id: `art${rotulo.replace(/\D/g, '')}`, texto: `Texto do ${rotulo}.` }))));
 
-        expect(alertaGlobal()).to.equal(true);
-        const pendencias = lexeditSalvo(component.getDocumentoArticulado()).pendencias.pendencia;
-        expect(pendencias.filter((p: string) => p === MSG)).to.have.length(1);
-        expect(pendenciasDaProposicao()).to.include(MSG);
+      expect(alertaGlobal()).to.equal(true);
+      const pendencias = lexeditSalvo(component.getDocumentoArticulado()).pendencias.pendencia;
+      expect(pendencias.filter((p: string) => p === MSG)).to.have.length(1);
+      expect(pendenciasDaProposicao()).to.include(MSG);
 
-        rootStore.dispatch(autofixAction.execute(createElemento(artigos()[2]), { tipo: 'ERROR', descricao: AutoFix.NUMERACAO_FORA_DE_ORDEM, fix: true } as any));
+      rootStore.dispatch(autofixAction.execute(createElemento(artigos()[2]), { tipo: 'ERROR', descricao: AutoFix.NUMERACAO_FORA_DE_ORDEM, fix: true } as any));
 
-        expect(artigos().map((a: any) => a.rotulo)).to.deep.equal(['Art. 1º', 'Art. 2º', 'Art. 3º', 'Art. 4º']);
-        expect(alertaGlobal()).to.equal(false);
-        expect(lexeditSalvo(component.getDocumentoArticulado()).pendencias.pendencia).to.not.include(MSG);
-        expect(pendenciasDaProposicao()).to.not.include(MSG);
-      });
-    }
+      expect(artigos().map((a: any) => a.rotulo)).to.deep.equal(['Art. 1º', 'Art. 2º', 'Art. 3º', 'Art. 4º']);
+      expect(alertaGlobal()).to.equal(false);
+      expect(lexeditSalvo(component.getDocumentoArticulado()).pendencias.pendencia).to.not.include(MSG);
+      expect(pendenciasDaProposicao()).to.not.include(MSG);
+    });
   });
 
-  describe('modo de validação de numeração (configuração)', () => {
-    const flexivel = (): LexmlEtaConfig => Object.assign(new LexmlEtaConfig(), { validacaoNumeracao: 'flexivel' });
+  describe('numeração repetida sem configuração', () => {
     const alertaGlobal = (): boolean => !!rootStore.getState().elementoReducer.ui?.alertas?.some((a: any) => a.id === 'alerta-global-numeracao-irregular');
     const comArtigosRepetidos = (): any => {
       const entrada = novoDocumentoArticulado();
@@ -772,21 +765,7 @@ describe('ETA — salvar e abrir documento articulado', () => {
     };
     const idsDosArtigos = (documento: any): string[] => documento.value.projetoNorma.norma.articulacao.lXhier.map((a: any) => a.value.id);
 
-    afterEach(() => registraValidacaoNumeracao(undefined));
-
-    it('sem configuração, a abertura de documento com artigos repetidos é recusada e o documento em edição fica intacto', async () => {
-      const antes = component.getDocumentoArticulado();
-      let erro: Error | undefined;
-
-      await component.abrirDocumentoArticulado(comArtigosRepetidos()).catch(e => (erro = e));
-
-      expect(erro?.message).to.include('repetidos');
-      expect(component.getDocumentoArticulado()).to.deep.equal(antes);
-    });
-
-    it('com "flexivel", abre, mantém os ids ao salvar e grava a pendência na ordem do arquivo', async () => {
-      component.lexmlEtaConfig = flexivel();
-
+    it('abre, mantém os ids ao salvar e grava a pendência na ordem do arquivo', async () => {
       await component.abrirDocumentoArticulado(comArtigosRepetidos());
       const salvo = component.getDocumentoArticulado();
 
@@ -795,24 +774,17 @@ describe('ETA — salvar e abrir documento articulado', () => {
       expect(lexeditSalvo(salvo).pendencias.pendencia).to.deep.equal([JUSTIFICACAO, 'Existem dispositivos com numeração irregular.']);
     });
 
-    it('o arquivo salvo no modo flexível reabre no modo flexível e é recusado no rígido', async () => {
-      component.lexmlEtaConfig = flexivel();
+    it('o arquivo salvo com artigos repetidos reabre sem perda', async () => {
       await component.abrirDocumentoArticulado(comArtigosRepetidos());
       congelarRelogio();
       const salvo = component.getDocumentoArticulado();
 
       await component.abrirDocumentoArticulado(salvo);
-      expect(component.getDocumentoArticulado()).to.deep.equal(salvo);
 
-      component.lexmlEtaConfig = new LexmlEtaConfig();
-      let erro: Error | undefined;
-      await component.abrirDocumentoArticulado(salvo).catch(e => (erro = e));
-      expect(erro?.message).to.include('repetidos');
+      expect(component.getDocumentoArticulado()).to.deep.equal(salvo);
     });
 
-    it('o modelo da nova proposição com artigos repetidos é aceito no modo flexível', async () => {
-      component.lexmlEtaConfig = flexivel();
-
+    it('o modelo da nova proposição com artigos repetidos é aceito', async () => {
       await component.novaProposicao({
         urn: 'urn:lex:br:senado.federal:projeto.lei;pl:9999;999999',
         epigrafe: 'PROJETO DE LEI',
@@ -824,22 +796,10 @@ describe('ETA — salvar e abrir documento articulado', () => {
       expect(alertaGlobal()).to.equal(true);
     });
 
-    it('o modelo da nova proposição com artigos repetidos é recusado no modo rígido', async () => {
-      let erro: Error | undefined;
-
-      await component
-        .novaProposicao({ urn: 'urn:lex:br:senado.federal:projeto.lei;pl:9999;999999', epigrafe: 'PROJETO DE LEI', preambulo: '', documentoModelo: comArtigosRepetidos() })
-        .catch(e => (erro = e));
-
-      expect(erro?.message).to.include('repetidos');
-    });
-
-    it('uma abertura recusada não muda o modo do documento em edição', async () => {
-      component.lexmlEtaConfig = flexivel();
+    it('uma abertura recusada deixa o documento em edição intacto', async () => {
       await component.abrirDocumentoArticulado(comArtigosRepetidos());
-
-      component.lexmlEtaConfig = new LexmlEtaConfig();
       let erro: Error | undefined;
+
       await component.abrirDocumentoArticulado('{').catch(e => (erro = e));
 
       expect(erro).to.not.equal(undefined);
@@ -847,8 +807,7 @@ describe('ETA — salvar e abrir documento articulado', () => {
       expect(alertaGlobal()).to.equal(true);
     });
 
-    it('alterar os dados básicos mantém o modo flexível e os artigos repetidos', async () => {
-      component.lexmlEtaConfig = flexivel();
+    it('alterar os dados básicos mantém os artigos repetidos', async () => {
       await component.abrirDocumentoArticulado(comArtigosRepetidos());
 
       await component.alterarDadosBasicos({ urn: 'urn:lex:br:senado.federal:projeto.lei;pl:9999;999999', epigrafe: 'PROJETO DE LEI', preambulo: '' });
@@ -856,7 +815,7 @@ describe('ETA — salvar e abrir documento articulado', () => {
       expect(idsDosArtigos(component.getDocumentoArticulado())).to.deep.equal(['art1', 'art1']);
     });
 
-    it('no modo rígido, salvar com identificadores repetidos propaga o erro', async () => {
+    it('salvar depois de renumerar um artigo para o número de outro grava os ids repetidos', async () => {
       const entrada = comArtigosRepetidos();
       entrada.value.projetoNorma.norma.articulacao.lXhier[1].value.id = 'art2';
       entrada.value.projetoNorma.norma.articulacao.lXhier[1].value.rotulo = 'Art. 2º';
@@ -865,7 +824,7 @@ describe('ETA — salvar e abrir documento articulado', () => {
       await component.abrirDocumentoArticulado(entrada);
       rootStore.getState().elementoReducer.articulacao.artigos[1].numero = '1';
 
-      expect(() => component.getDocumentoArticulado()).to.throw('repetidos');
+      expect(idsDosArtigos(component.getDocumentoArticulado())).to.deep.equal(['art1', 'art1']);
     });
   });
 
