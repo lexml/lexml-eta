@@ -2,32 +2,18 @@
 
 ## Purpose
 
-Define o modo de validação de numeração dos dispositivos e o tratamento, no modo flexível, de proposições com dispositivos de numeração repetida, para que possam ser abertas, editadas e corrigidas no editor.
+Define o tratamento, no editor, de proposições com dispositivos de numeração repetida e das demais irregularidades de numeração (complemento, lacuna e fora de ordem), para que possam ser abertas, editadas e corrigidas no editor.
 
 ## Requirements
 
-### Requirement: Modo de validação de numeração
-
-O componente SHALL oferecer dois modos de validação de numeração dos dispositivos: rígido e flexível. Sem modo informado, ou com valor desconhecido, SHALL valer o rígido. No modo rígido, documento com ids repetidos SHALL ser recusado ao abrir e ao salvar, e nenhum alerta, pendência ou erro de numeração repetida SHALL ser produzido. Complemento, lacuna e numeração fora de ordem SHALL ser avaliados nos dois modos.
-
-#### Scenario: Sem modo informado
-
-- **WHEN** o host não informa o modo de validação de numeração e abre um documento com dois artigos de mesmo número
-- **THEN** a abertura é recusada com o erro de identificadores repetidos, e o documento em edição continua como estava
-
-#### Scenario: Modo flexível
-
-- **WHEN** o host informa o modo flexível e abre o mesmo documento
-- **THEN** o documento é aberto para edição
-
-#### Scenario: Lacuna no modo rígido
-
-- **WHEN** o host não informa o modo de validação de numeração e abre um documento com os artigos 1, 3 e 4
-- **THEN** o documento é aberto para edição, o "Art. 3º" exibe o erro de lacuna, e a aba Avisos exibe o alerta de numeração irregular
-
 ### Requirement: Numeração repetida
 
-No modo flexível, um dispositivo SHALL ter numeração repetida quando o seu identificador for igual ao de um dispositivo anterior na ordem de leitura, e o identificador do seu pai não se repetir. Um artigo SHALL ser comparado com todos os artigos da mesma articulação, e os demais dispositivos, com os irmãos do mesmo pai. Um descendente cujo identificador só se repete porque o do ancestral se repete SHALL NOT ter numeração repetida.
+Um dispositivo SHALL ter numeração repetida quando o seu identificador for igual ao de um dispositivo anterior na ordem de leitura, e o identificador do seu pai não se repetir. Um artigo SHALL ser comparado com todos os artigos da mesma articulação, e os demais dispositivos, com os irmãos do mesmo pai. Um descendente cujo identificador só se repete porque o do ancestral se repete SHALL NOT ter numeração repetida.
+
+#### Scenario: Documento com artigos repetidos é aberto
+
+- **WHEN** o host abre um documento com dois artigos de mesmo número, sem nenhuma configuração de numeração
+- **THEN** o documento é aberto para edição, e o segundo artigo tem numeração repetida
 
 #### Scenario: Artigos repetidos em capítulos diferentes
 
@@ -46,16 +32,16 @@ No modo flexível, um dispositivo SHALL ter numeração repetida quando o seu id
 
 ### Requirement: Erro contextualizado de numeração repetida
 
-No modo flexível, todo dispositivo com numeração repetida SHALL exibir, abaixo dele, o erro "Dispositivo com numeração repetida". O erro SHALL deixar de ser exibido assim que o dispositivo não tiver mais numeração repetida.
+Todo dispositivo com numeração repetida SHALL exibir, abaixo dele, o erro "Dispositivo com numeração repetida". O erro SHALL deixar de ser exibido assim que o dispositivo não tiver mais numeração repetida.
 
 #### Scenario: Erro na segunda ocorrência
 
-- **WHEN** o documento aberto no modo flexível tem dois "Art. 5º"
+- **WHEN** o documento aberto tem dois "Art. 5º"
 - **THEN** o erro "Dispositivo com numeração repetida" é exibido abaixo do segundo "Art. 5º", e não abaixo do primeiro
 
 #### Scenario: Mensagem do bloco de alteração permanece
 
-- **WHEN** dois artigos irmãos de um bloco de alteração têm o mesmo número no modo flexível
+- **WHEN** dois artigos irmãos de um bloco de alteração têm o mesmo número
 - **THEN** os dois exibem "O dispositivo tem número igual ao de outro dispositivo", e o segundo também exibe "Dispositivo com numeração repetida"
 
 ### Requirement: Oferta da correção de numeração repetida
@@ -116,42 +102,18 @@ O erro de numeração repetida SHALL oferecer "Corrigir agora" quando o editor p
 - **WHEN** o usuário desfaz a correção
 - **THEN** a numeração irregular volta, com o erro, o alerta e a pendência
 
-### Requirement: Reavaliação da numeração repetida a cada ação
-
-O sistema SHALL reavaliar depois de cada ação na articulação, inclusive desfazer e refazer, o complemento, a lacuna e a numeração fora de ordem de todo o documento nos dois modos, e a numeração repetida no modo flexível. SHALL atualizar o erro de todo dispositivo cuja situação mudou, mesmo que a ação não o tenha alterado diretamente.
-
-#### Scenario: Renumeração automática corrige a repetição
-
-- **WHEN** o documento tem dois "Art. 5º" e o usuário inclui um artigo, o que renumera todos os artigos
-- **THEN** nenhum dispositivo exibe o erro de numeração repetida, e o alerta deixa de ser exibido
-
-#### Scenario: Renumeração manual cria a repetição
-
-- **WHEN** o usuário renumera manualmente um artigo de um bloco de alteração com o número de um irmão
-- **THEN** o erro "Dispositivo com numeração repetida" é exibido no segundo deles, e o alerta passa a ser exibido
-
-#### Scenario: Mover dispositivo corrige a ordem
-
-- **WHEN** o texto principal tem os artigos 1, 3, 2 e 4, nessa ordem, e o usuário move o "Art. 2º" para antes do "Art. 3º"
-- **THEN** nenhum dispositivo exibe erro de numeração, e o alerta deixa de ser exibido
-
-#### Scenario: Inclusão de artigo no modo rígido
-
-- **WHEN** o documento aberto no modo rígido tem os artigos 1, 3 e 4 e o usuário inclui um artigo, o que renumera todos os artigos
-- **THEN** nenhum dispositivo exibe o erro de lacuna, e o alerta deixa de ser exibido
-
 ### Requirement: Referências a identificador repetido
 
 Quando uma remissão interna, um comentário da articulação ou a situação na norma vigente gravados no arquivo apontarem para um identificador repetido, o sistema SHALL resolvê-los para a primeira ocorrência na ordem de leitura.
 
 #### Scenario: Remissão para artigo repetido
 
-- **WHEN** o documento aberto no modo flexível tem dois "Art. 5º" e uma remissão interna gravada para `art5`
+- **WHEN** o documento aberto tem dois "Art. 5º" e uma remissão interna gravada para `art5`
 - **THEN** a remissão aponta para o primeiro "Art. 5º"
 
 ### Requirement: Grupo de numeração automática
 
-Complemento, lacuna e numeração fora de ordem SHALL ser avaliados nos dois modos de validação de numeração, só nos grupos de numeração automática: os artigos do texto principal, comparados com todos os artigos da articulação, e os irmãos de mesmo tipo de um pai que pode ser renumerado automaticamente. Artigo de bloco de alteração e filhos de pai "Existente" na norma alterada SHALL NOT ser avaliados. Um grupo que contém omissis SHALL NOT ter esses casos avaliados.
+Complemento, lacuna e numeração fora de ordem SHALL ser avaliados só nos grupos de numeração automática: os artigos do texto principal, comparados com todos os artigos da articulação, e os irmãos de mesmo tipo de um pai que pode ser renumerado automaticamente. Artigo de bloco de alteração e filhos de pai "Existente" na norma alterada SHALL NOT ser avaliados. Um grupo que contém omissis SHALL NOT ter esses casos avaliados.
 
 #### Scenario: Incisos do texto principal
 
@@ -208,7 +170,7 @@ Um dispositivo de um grupo de numeração automática SHALL ter lacuna na numera
 
 ### Requirement: Numeração fora de ordem
 
-Um dispositivo de um grupo de numeração automática SHALL ter numeração fora de ordem quando o seu número for menor que o maior número dos anteriores do grupo mais um e ele não tiver numeração repetida nem complemento. Quando valer também a numeração repetida, SHALL prevalecer a repetida no modo flexível. No modo rígido, em que a repetição não é avaliada, o dispositivo repetido SHALL NOT ter irregularidade. Um dispositivo seguinte que continua a sequência a partir do maior número anterior SHALL NOT ter irregularidade.
+Um dispositivo de um grupo de numeração automática SHALL ter numeração fora de ordem quando o seu número for menor que o maior número dos anteriores do grupo mais um e ele não tiver numeração repetida nem complemento. Quando valer também a numeração repetida, SHALL prevalecer a repetida. Um dispositivo seguinte que continua a sequência a partir do maior número anterior SHALL NOT ter irregularidade.
 
 #### Scenario: Artigos trocados
 
@@ -220,21 +182,40 @@ Um dispositivo de um grupo de numeração automática SHALL ter numeração fora
 - **WHEN** o texto principal tem os artigos 1, 2, 3, 2 e 4, nessa ordem
 - **THEN** o segundo "Art. 2º" tem numeração repetida, e não numeração fora de ordem, e o "Art. 4º" não tem irregularidade
 
-### Requirement: Erro contextualizado de complemento, lacuna e numeração fora de ordem
+### Requirement: Reavaliação da numeração irregular a cada ação
 
-Nos dois modos de validação de numeração, todo dispositivo com complemento na numeração SHALL exibir, abaixo dele, o erro "Dispositivo com complemento na numeração"; com lacuna, "Dispositivo com lacuna na numeração"; e com numeração fora de ordem, "Dispositivo com numeração fora de ordem". O erro SHALL deixar de ser exibido assim que a irregularidade deixar de existir.
+O sistema SHALL reavaliar depois de cada ação na articulação, inclusive desfazer e refazer, a numeração repetida, o complemento, a lacuna e a numeração fora de ordem de todo o documento. SHALL atualizar o erro de todo dispositivo cuja situação mudou, mesmo que a ação não o tenha alterado diretamente.
+
+#### Scenario: Renumeração automática corrige a repetição
+
+- **WHEN** o documento tem dois "Art. 5º" e o usuário inclui um artigo, o que renumera todos os artigos
+- **THEN** nenhum dispositivo exibe o erro de numeração repetida, e o alerta deixa de ser exibido
+
+#### Scenario: Renumeração manual cria a repetição
+
+- **WHEN** o usuário renumera manualmente um artigo de um bloco de alteração com o número de um irmão
+- **THEN** o erro "Dispositivo com numeração repetida" é exibido no segundo deles, e o alerta passa a ser exibido
+
+#### Scenario: Mover dispositivo corrige a ordem
+
+- **WHEN** o texto principal tem os artigos 1, 3, 2 e 4, nessa ordem, e o usuário move o "Art. 2º" para antes do "Art. 3º"
+- **THEN** nenhum dispositivo exibe erro de numeração, e o alerta deixa de ser exibido
+
+#### Scenario: Inclusão de artigo corrige a lacuna
+
+- **WHEN** o documento tem os artigos 1, 3 e 4 e o usuário inclui um artigo, o que renumera todos os artigos
+- **THEN** nenhum dispositivo exibe o erro de lacuna, e o alerta deixa de ser exibido
+
+### Requirement: Erros de complemento, lacuna e numeração fora de ordem
+
+Todo dispositivo com complemento na numeração SHALL exibir, abaixo dele, o erro "Dispositivo com complemento na numeração"; com lacuna, "Dispositivo com lacuna na numeração"; e com numeração fora de ordem, "Dispositivo com numeração fora de ordem". O erro SHALL deixar de ser exibido assim que a irregularidade deixar de existir.
 
 #### Scenario: Erros nos artigos trocados
 
-- **WHEN** o documento aberto no modo flexível tem os artigos 1, 3, 2 e 4, nessa ordem
+- **WHEN** o documento aberto tem os artigos 1, 3, 2 e 4, nessa ordem
 - **THEN** o "Art. 3º" exibe "Dispositivo com lacuna na numeração", o "Art. 2º" exibe "Dispositivo com numeração fora de ordem", e o "Art. 1º" e o "Art. 4º" não exibem erro de numeração
 
 #### Scenario: Erro de complemento
 
-- **WHEN** o documento aberto no modo flexível tem os artigos 1, 2, 2-A e 3, nessa ordem
+- **WHEN** o documento aberto tem os artigos 1, 2, 2-A e 3, nessa ordem
 - **THEN** só o "Art. 2º-A" exibe erro de numeração, "Dispositivo com complemento na numeração"
-
-#### Scenario: Modo rígido
-
-- **WHEN** o mesmo documento com os artigos 1, 3, 2 e 4 é aberto no modo rígido
-- **THEN** o "Art. 3º" exibe "Dispositivo com lacuna na numeração" e o "Art. 2º" exibe "Dispositivo com numeração fora de ordem", como no modo flexível
