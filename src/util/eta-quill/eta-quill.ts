@@ -126,6 +126,17 @@ export class EtaQuill extends PrivateQuill {
     this.root.focus = (opcoes?: FocusOptions): void => HTMLElement.prototype.focus.call(this.root, opcoes ?? { preventScroll: true });
   }
 
+  // O <br> do texto vazio fica oculto e tem retângulo zerado: o Quill rolaria como se o cursor estivesse acima da área (#1111).
+  scrollIntoView(): void {
+    const selecao = (this as any).selection;
+    const range: QuillRange | null = selecao.lastRange;
+    const bounds = range ? selecao.getBounds(range.index, range.length) : null;
+    if (bounds && bounds.top === 0 && bounds.bottom === 0) {
+      return;
+    }
+    super.scrollIntoView();
+  }
+
   customClickHandler = (ev: MouseEvent): void => {
     try {
       let blot = EtaQuill.find(ev.target as HTMLElement);
@@ -425,25 +436,28 @@ export class EtaQuill extends PrivateQuill {
     setTimeout(() => {
       // O editor pode ter sido destruído antes do timer disparar.
       const el = this.getHtmlElement(EtaContainerTable.criarId(uuid));
-      if (el && !this.isInEtaBoxViewport(el)) {
-        this.scrollIntoEtaBox(el);
-        // el.scrollIntoView({behavior: 'smooth', block: 'center'});
-      }
+      el && this.rolarAteMostrar(el);
     }, 0);
   }
 
-  private scrollIntoEtaBox(el: HTMLElement): void {
-    const offsetTopElement = el.offsetTop;
-    el.closest('.ql-editor')?.scrollTo(0, offsetTopElement);
-  }
-
-  private isInEtaBoxViewport(el: HTMLElement): boolean {
-    const rect = el.getBoundingClientRect();
-
-    const lxEtaBox = el.closest('#lx-eta-box');
-    const etaBoxHeight = lxEtaBox?.getBoundingClientRect().bottom || 0;
-
-    return rect.top >= 0 && rect.bottom <= etaBoxHeight;
+  // Rola só o necessário para mostrar a linha; a mais alta que a área só rola se estiver fora dela, com o topo alinhado (#1111).
+  private rolarAteMostrar(el: HTMLElement): void {
+    const topoArea = this.root.getBoundingClientRect().top + this.root.clientTop;
+    const topo = Math.max(topoArea, 0);
+    const base = Math.min(topoArea + this.root.clientHeight, window.innerHeight);
+    if (base <= topo) {
+      return;
+    }
+    const linha = el.getBoundingClientRect();
+    if (linha.height > base - topo) {
+      if (linha.bottom <= topo || linha.top >= base) {
+        this.root.scrollTop += linha.top - topo;
+      }
+    } else if (linha.top < topo) {
+      this.root.scrollTop += linha.top - topo;
+    } else if (linha.bottom > base) {
+      this.root.scrollTop += linha.bottom - base;
+    }
   }
 
   cursorDeTextoEstaSobreLink(deslocamento = 0): boolean {

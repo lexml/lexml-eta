@@ -57,6 +57,7 @@ export declare class QuillRuntime {
 
   focus(): void;
   blur(): void;
+  scrollIntoView(): void;
   getSelection(focus: true): QuillRange;
   getSelection(focus?: false): QuillRange | null;
   setSelection(index: number, length?: number | QuillSource, source?: QuillSource): void;
