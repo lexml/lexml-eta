@@ -1,11 +1,10 @@
 /**
- * Abertura de documento com numeração repetida (change 2026-11-23-c01-validacao-numeracao-flexivel, #1066).
+ * Abertura de documento com numeração repetida (change 2026-11-23-c01-validacao-numeracao-flexivel, #1066;
+ * modo flexível único pela change 2026-11-27-c02-validacao-numeracao-sempre-flexivel, #1114).
  *
  * Fixture: demo/doc/teste_numeracao_repetida.json, gerada por criarDocumentoArticulado() (mesmo código de produção
  * usado ao salvar), não escrita à mão: "Art. 5º", "Art. 5º" (com dois incisos) e "Art. 6º".
  * demo/doc/teste_numeracao_repetida_ultimo.json é a mesma fixture sem os incisos e o "Art. 6º" (o repetido fica na última linha).
- * O modo flexível é escolhido no seletor `#validacaoNumeracao` da demo antes de abrir o arquivo (o `#fileUpload` da demo
- * lê o arquivo com o mesmo modo do componente).
  */
 
 import { TECLA_ENTER, cliqueNativo, teclaNativa } from '../../support/eventos-nativos';
@@ -24,11 +23,6 @@ const esperarMensagensDeNumeracao = (quantidade: number): Cypress.Chainable<JQue
     const mensagens = $body.find('div.mensagem').filter((_, el) => (el.textContent ?? '').includes(ERRO));
     expect(mensagens).to.have.length(quantidade);
   });
-const textoDosAlertas = (): Cypress.Chainable<string> => cy.get('lexml-eta-alertas').then($el => $el[0].shadowRoot?.textContent ?? '');
-
-const ligarModoFlexivel = (): void => {
-  cy.get('#validacaoNumeracao').select('flexivel');
-};
 
 const getQuill = (win: Window): any => (win.document.querySelector('lexml-eta-proposicao-editor') as any).quill;
 const segundoArtigo = (quill: any): any => {
@@ -70,9 +64,8 @@ describe('Abertura de documento com numeração repetida', () => {
     cy.window().then(win => win.localStorage.setItem('naoMostrarNovamenteDisclaimerMarcaAlteracao', 'true'));
   });
 
-  describe('modo flexível', () => {
+  describe('com numeração repetida', () => {
     beforeEach(() => {
-      ligarModoFlexivel();
       cy.get('#fileUpload').selectFile(FIXTURE, { force: true });
       cy.get(SEL_ARTIGO).should('have.length', 3);
     });
@@ -135,9 +128,8 @@ describe('Abertura de documento com numeração repetida', () => {
   });
 
   // Com a mensagem abaixo da última linha, o clique deixava a seleção salva no menu vazio do fim do documento.
-  describe('modo flexível, com o artigo repetido na última linha', () => {
+  describe('com o artigo repetido na última linha', () => {
     beforeEach(() => {
-      ligarModoFlexivel();
       cy.get('#fileUpload').selectFile(FIXTURE_ULTIMO, { force: true });
       cy.get(SEL_ARTIGO).should('have.length', 2);
     });
@@ -154,32 +146,6 @@ describe('Abertura de documento com numeração repetida', () => {
         { rotulo: 'Art. 2º', texto: '' },
         { rotulo: 'Art. 3º', texto: 'Segundo artigo, com numeração repetida.' },
       ]);
-    });
-  });
-
-  describe('seletor de modo', () => {
-    it('começa em rígido e trocar o modo não encerra o documento aberto', () => {
-      cy.get('#validacaoNumeracao').should('have.value', 'rigida');
-      ligarModoFlexivel();
-      cy.get('#fileUpload').selectFile(FIXTURE, { force: true });
-      cy.get(SEL_ARTIGO).should('have.length', 3);
-
-      cy.get('#validacaoNumeracao').select('rigida');
-
-      cy.get(SEL_ARTIGO).should('have.length', 3);
-      esperarMensagensDeNumeracao(1);
-    });
-  });
-
-  describe('modo rígido (padrão)', () => {
-    it('recusa o mesmo arquivo e não abre o documento', () => {
-      cy.window().then(win => cy.stub(win, 'alert').as('alerta'));
-
-      cy.get('#fileUpload').selectFile(FIXTURE, { force: true });
-
-      cy.get('@alerta').should('have.been.calledWithMatch', /repetidos/);
-      cy.get(SEL_ARTIGO).should('not.exist');
-      textoDosAlertas().should('not.include', ALERTA);
     });
   });
 });

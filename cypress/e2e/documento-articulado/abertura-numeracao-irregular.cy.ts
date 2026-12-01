@@ -4,8 +4,6 @@
  *
  * Fixture: demo/doc/teste_numeracao_irregular.json, gerada por criarDocumentoArticulado() (mesmo código de produção
  * usado ao salvar), não escrita à mão: "Art. 1º", "Art. 3º", "Art. 2º", "Art. 4º", "Art. 4º-A" e "Art. 5º", nessa ordem.
- * Os ids não se repetem, então o arquivo abre nos dois modos de validação de numeração (o seletor `#validacaoNumeracao`
- * da demo escolhe o modo antes de abrir o arquivo).
  */
 
 export {};
@@ -59,44 +57,39 @@ describe('Abertura de documento com numeração irregular', () => {
     cy.window().then(win => win.localStorage.setItem('naoMostrarNovamenteDisclaimerMarcaAlteracao', 'true'));
   });
 
-  for (const modo of ['flexivel', 'rigida'] as const) {
-    describe(`modo ${modo === 'flexivel' ? 'flexível' : 'rígido (padrão)'}`, () => {
-      beforeEach(() => {
-        cy.get('#validacaoNumeracao').select(modo);
-        cy.get('#fileUpload').selectFile(FIXTURE, { force: true });
-        cy.get(SEL_ARTIGO).should('have.length', ROTULOS_ORIGINAIS.length);
-      });
+  beforeEach(() => {
+    cy.get('#fileUpload').selectFile(FIXTURE, { force: true });
+    cy.get(SEL_ARTIGO).should('have.length', ROTULOS_ORIGINAIS.length);
+  });
 
-      it('exibe o erro só no artigo que causa cada irregularidade, e o alerta global sem botão de fechar', () => {
-        esperarArtigos(ROTULOS_ORIGINAIS);
-        // O 4º e o 5º continuam a sequência a partir do maior número anterior: sem erro.
-        esperarMensagensPorArtigo(MENSAGENS_ORIGINAIS);
-        alertaVisivel(true);
-        cy.get('lexml-eta-alertas').shadow().find('sl-alert').contains(ALERTA).find('.alert__close-button').should('not.exist');
-      });
+  it('exibe o erro só no artigo que causa cada irregularidade, e o alerta global sem botão de fechar', () => {
+    esperarArtigos(ROTULOS_ORIGINAIS);
+    // O 4º e o 5º continuam a sequência a partir do maior número anterior: sem erro.
+    esperarMensagensPorArtigo(MENSAGENS_ORIGINAIS);
+    alertaVisivel(true);
+    cy.get('lexml-eta-alertas').shadow().find('sl-alert').contains(ALERTA).find('.alert__close-button').should('not.exist');
+  });
 
-      it('"Corrigir agora" renumera de 1 a 6 mantendo a ordem dos textos e retira os erros e o alerta', () => {
-        // O clique age na linha do cursor: a linha do artigo fora de ordem é marcada antes (guia, seção 4).
-        artigo(2).getOpcoesDeMenuDoDispositivo();
-        artigo(2).find('.mensagem__fix').click();
+  it('"Corrigir agora" renumera de 1 a 6 mantendo a ordem dos textos e retira os erros e o alerta', () => {
+    // O clique age na linha do cursor: a linha do artigo fora de ordem é marcada antes (guia, seção 4).
+    artigo(2).getOpcoesDeMenuDoDispositivo();
+    artigo(2).find('.mensagem__fix').click();
 
-        esperarArtigos(['Art. 1º', 'Art. 2º', 'Art. 3º', 'Art. 4º', 'Art. 5º', 'Art. 6º']);
-        textosDosArtigos().should('deep.equal', TEXTOS);
-        esperarMensagensPorArtigo([[], [], [], [], [], []]);
-        alertaVisivel(false);
-      });
+    esperarArtigos(['Art. 1º', 'Art. 2º', 'Art. 3º', 'Art. 4º', 'Art. 5º', 'Art. 6º']);
+    textosDosArtigos().should('deep.equal', TEXTOS);
+    esperarMensagensPorArtigo([[], [], [], [], [], []]);
+    alertaVisivel(false);
+  });
 
-      it('desfazer devolve a numeração original, os erros e o alerta', () => {
-        artigo(2).getOpcoesDeMenuDoDispositivo();
-        artigo(2).find('.mensagem__fix').click();
-        cy.get(SEL_ARTIGO).eq(5).find('label').should('contain.text', 'Art. 6º');
+  it('desfazer devolve a numeração original, os erros e o alerta', () => {
+    artigo(2).getOpcoesDeMenuDoDispositivo();
+    artigo(2).find('.mensagem__fix').click();
+    cy.get(SEL_ARTIGO).eq(5).find('label').should('contain.text', 'Art. 6º');
 
-        cy.get('.lx-eta-btn-desfazer').click({ force: true });
+    cy.get('.lx-eta-btn-desfazer').click({ force: true });
 
-        esperarArtigos(ROTULOS_ORIGINAIS);
-        esperarMensagensPorArtigo(MENSAGENS_ORIGINAIS);
-        alertaVisivel(true);
-      });
-    });
-  }
+    esperarArtigos(ROTULOS_ORIGINAIS);
+    esperarMensagensPorArtigo(MENSAGENS_ORIGINAIS);
+    alertaVisivel(true);
+  });
 });

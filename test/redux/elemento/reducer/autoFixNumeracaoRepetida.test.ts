@@ -15,7 +15,6 @@ import { createAlteracao, createArticulacao, criaDispositivo, criaDispositivoCab
 import { TipoDispositivo } from '../../../../src/model/lexml/tipo/tipoDispositivo';
 import { buildId } from '../../../../src/model/lexml/util/idUtil';
 import { validarArticulacaAction } from '../../../../src/model/lexml/acao/validarArticulacaoAction';
-import { registraValidacaoNumeracao } from '../../../../src/model/lexml/numeracao/validacaoNumeracao';
 import { AutoFix, TipoMensagem } from '../../../../src/model/lexml/util/mensagem';
 import { elementoReducer } from '../../../../src/redux/elemento/reducer/elementoReducer';
 import { ALERTA_NUMERACAO_IRREGULAR } from '../../../../src/redux/elemento/reducer/sincronizarNumeracaoRepetida';
@@ -71,7 +70,7 @@ const despacha = (acao: any): void => {
   state = elementoReducer(state, acao);
 };
 const abre = (): void => {
-  const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(documento(), { validacaoNumeracao: 'flexivel' }), true);
+  const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(documento()), true);
   state = elementoReducer(undefined, { type: ABRIR_ARTICULACAO, articulacao: modelo.articulacao!, classificacao: ClassificacaoDocumento.NORMA });
 };
 const artigo = (i: number): Artigo => state.articulacao!.artigos[i] as Artigo;
@@ -82,9 +81,6 @@ const MENSAGEM: any = { tipo: TipoMensagem.ERROR, descricao: AutoFix.NUMERACAO_R
 const corrige = (indice: number): void => despacha(autofixAction.execute(createElemento(artigo(indice)), MENSAGEM));
 
 describe('Corrigir numeração repetida (autofix)', () => {
-  beforeEach(() => registraValidacaoNumeracao('flexivel'));
-  afterEach(() => registraValidacaoNumeracao(undefined));
-
   it('abre com a repetição e o segundo artigo repetido oferece a correção', () => {
     abre();
 
@@ -203,7 +199,7 @@ describe('Corrigir numeração repetida (autofix) em dispositivo que não é art
     const art = artigoJson(1, ['Caput:']);
     art.value.lXcontainersOmissis[0].value.lXcontainersOmissis = [incisoII(), incisoII(), incisoII([alinea('art1_cpt_inc2_ali1')])];
     entrada.value.projetoNorma.norma.articulacao.lXhier = [art];
-    const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(entrada, { validacaoNumeracao: 'flexivel' }), true);
+    const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(entrada), true);
     state = elementoReducer(undefined, { type: ABRIR_ARTICULACAO, articulacao: modelo.articulacao!, classificacao: ClassificacaoDocumento.NORMA });
   };
   const incisos = (): Dispositivo[] => artigo(0).caput!.filhos;
@@ -226,9 +222,6 @@ describe('Corrigir numeração repetida (autofix) em dispositivo que não é art
     despacha(validarArticulacaAction.execute());
     return { cabeca, paragrafos };
   };
-
-  beforeEach(() => registraValidacaoNumeracao('flexivel'));
-  afterEach(() => registraValidacaoNumeracao(undefined));
 
   it('incisos repetidos: renumera I, II e III, recalcula a alínea descendente e desfazer devolve os três "II"', () => {
     abreComIncisos();
@@ -310,7 +303,7 @@ describe('Corrigir numeração irregular: lacuna, fora de ordem e complemento (a
 
   const abreArtigos = (artigos: [rotulo: string, id: string][]): void => {
     const entrada = novoDocumentoComArtigos(artigos.map(([rotulo, id]) => ({ rotulo, id })));
-    const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(entrada, { validacaoNumeracao: 'flexivel' }), true);
+    const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(entrada), true);
     state = elementoReducer(undefined, { type: ABRIR_ARTICULACAO, articulacao: modelo.articulacao!, classificacao: ClassificacaoDocumento.NORMA });
   };
   const corrigeArtigo = (indice: number, tipo: keyof typeof MENSAGENS): void =>
@@ -326,12 +319,9 @@ describe('Corrigir numeração irregular: lacuna, fora de ordem e complemento (a
     const art = artigoJson(1, ['Caput:']);
     art.value.lXcontainersOmissis[0].value.lXcontainersOmissis = incisos.map(([rotulo, id]) => incisoJson(rotulo, id));
     entrada.value.projetoNorma.norma.articulacao.lXhier = [art];
-    const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(entrada, { validacaoNumeracao: 'flexivel' }), true);
+    const modelo = buildProjetoNormaFromJsonix(lerDocumentoArticulado(entrada), true);
     state = elementoReducer(undefined, { type: ABRIR_ARTICULACAO, articulacao: modelo.articulacao!, classificacao: ClassificacaoDocumento.NORMA });
   };
-
-  beforeEach(() => registraValidacaoNumeracao('flexivel'));
-  afterEach(() => registraValidacaoNumeracao(undefined));
 
   it('artigos trocados 1, 3, 2, 4: corrigir a partir do "Art. 2º" renumera de 1 a 4, mantendo a ordem e os textos', () => {
     abreArtigos(TROCADOS);
@@ -409,23 +399,6 @@ describe('Corrigir numeração irregular: lacuna, fora de ordem e complemento (a
     expect(rotulos()).to.deep.equal(['Art. 1º', 'Art. 2º', 'Art. 3º', 'Art. 4º']);
     expect(irregulares()).to.deep.equal([]);
     expect(alerta()).to.equal(false);
-  });
-
-  it('no modo rígido, "Corrigir agora" corrige 1, 3, 2, 4, e desfazer devolve o alerta', () => {
-    registraValidacaoNumeracao('rigida');
-    abreArtigos(TROCADOS);
-    expect(alerta()).to.equal(true);
-    expect(createElementoValidado(artigo(2)).mensagens?.some(m => m.descricao === AutoFix.NUMERACAO_FORA_DE_ORDEM && m.fix)).to.equal(true);
-
-    corrigeArtigo(2, 'foraDeOrdem');
-
-    expect(rotulos()).to.deep.equal(['Art. 1º', 'Art. 2º', 'Art. 3º', 'Art. 4º']);
-    expect(alerta()).to.equal(false);
-
-    despacha(UndoAction());
-
-    expect(rotulos()).to.deep.equal(['Art. 1º', 'Art. 3º', 'Art. 2º', 'Art. 4º']);
-    expect(alerta()).to.equal(true);
   });
 
   it('em modo de revisão, a correção, o desfazer e o refazer não geram revisão', () => {
