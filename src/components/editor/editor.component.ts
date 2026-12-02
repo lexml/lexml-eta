@@ -104,6 +104,7 @@ import { RemissaoExternaValue, RemissaoInternaValue } from '../../model/remissao
 import { MENSAGEM_REMISSAO_INVALIDA, MENSAGEM_REMISSAO_TEXTO_PRESERVADO } from '../../model/remissao/remissao';
 import { marcarRemissaoRevisadaAction } from '../../model/lexml/acao/marcarRemissaoRevisaoAction';
 import { excluirRemissaoManualAction } from '../../model/lexml/acao/excluirRemissaoManualAction';
+import { iniciarBlocoAlteracao } from '../../model/lexml/acao/blocoAlteracaoAction';
 import { adicionarRemissaoExternaAction } from '../../model/lexml/acao/adicionarRemissaoExternaAction';
 import { removerRemissaoExternaAction } from '../../model/lexml/acao/removerRemissaoExternaAction';
 import { REMISSAO_INTERNA_REMOVE_EVENT } from './moduloRemissao';
@@ -111,6 +112,7 @@ import { redirecionarRemissaoAction } from '../../model/lexml/acao/redirecionarR
 import { criarPopup, mostrarPopup, esconderPopup } from '../popup-inline/popupInline';
 import { removerRemissaoInvalidaAction } from '../../model/lexml/acao/removerRemissaoInvalidaAction';
 import { gerarRefId } from '../../model/remissao/refId';
+import { RemissaoExternaDetectada } from '../../util/lexml-linker/lexmlLinker.types';
 import { lexmlLinkerClient } from '../../util/lexml-linker/lexmlLinkerClient';
 import PrivateQuill from '../../internal/quill/private-quill';
 import { QuillOptions, QuillRange, QuillSelectionChangeHandler, QuillSource } from '../../internal/quill/quill-types';
@@ -174,6 +176,9 @@ export class EditorComponent extends connect(rootStore)(LitElement) {
   // Uuids já varridos pelo linker externo nesta sessão — libera a 1ª visita mesmo sem edição (ver detectarRemissoesAoSairDaLinha).
   // Opcional (não inicializado no campo) pois testes constroem EditorComponent via Object.create, sem passar pelo construtor.
   private uuidsJaDetectadosExternamente?: Set<number>;
+
+  // Última detecção externa pedida por dispositivo; não concluída, o registro de remissões pode estar defasado. Opcional pelo mesmo motivo acima.
+  private ultimaDeteccaoExterna?: Map<number, { texto: string; concluida: boolean }>;
 
   private _idSwitchRevisao = 'chk-em-revisao';
   private _idBadgeQuantidadeRevisao = 'badge-marca-alteracao';
@@ -574,7 +579,7 @@ export class EditorComponent extends connect(rootStore)(LitElement) {
       // Diferente do menu "antes", o Enter deixa o cursor no dispositivo que manteve o texto.
       rootStore.dispatch({ ...actionAntes.execute(elemento, textoNovaLinha), manterFocoNoAtual: true });
     } else {
-      rootStore.dispatch(adicionarElementoAction.execute(elemento, textoNovaLinha));
+      rootStore.dispatch({ ...adicionarElementoAction.execute(elemento, textoNovaLinha), aguardarDeteccaoExterna: this.isDeteccaoExternaPendente(linha.uuid) });
     }
   }
 
@@ -1331,9 +1336,15 @@ export class EditorComponent extends connect(rootStore)(LitElement) {
       this.exibirDiferencas(this.quill.linhaAtual.elemento);
     } else {
       const linha: EtaContainerTable = this.quill.linhaAtual;
+      const iniciaBloco = itemMenu === iniciarBlocoAlteracao;
+      // A citação recém-digitada precisa passar pela detecção, como no Enter.
+      if (iniciaBloco && !this.somenteFormatoMudouNaLinha(linha)) {
+        this.flushEdicaoPendente();
+      }
       const elemento: Elemento = this.criarElemento(linha!.uuid ?? 0, linha!.uuid2, linha.lexmlId, linha!.tipo ?? '', '', linha.numero, linha.hierarquia);
       elemento.conteudo!.texto = linha.blotConteudo.html ?? '';
-      rootStore.dispatch(itemMenu.execute(elemento));
+      const action = itemMenu.execute(elemento);
+      rootStore.dispatch(iniciaBloco ? { ...action, aguardarDeteccaoExterna: this.isDeteccaoExternaPendente(linha.uuid) } : action);
     }
   }
 
@@ -1621,6 +1632,9 @@ export class EditorComponent extends connect(rootStore)(LitElement) {
   // Aviso só da tela (ver design D2): trabalha sobre cópia, pois o elemento do evento faz parte do estado e do histórico.
   private comAvisoNormaAlterada(elemento: Elemento): Elemento {
     if (!elemento.norma || elemento.uuid === undefined) return elemento;
+
+    // Desfazer a criação do bloco conserva a norma no artigo.
+    if (!findDispositivoByUuid(rootStore.getState().elementoReducer.articulacao, elemento.uuid, true)?.hasAlteracao()) return elemento;
 
     const dom = this.quill.getLinha(elemento.uuid)?.blotConteudo?.domNode as HTMLElement | undefined;
     if (!dom) return elemento;
@@ -1928,8 +1942,28 @@ export class EditorComponent extends connect(rootStore)(LitElement) {
   private async coordenarDeteccaoExterna(sourceUuid: number, texto: string): Promise<void> {
     if (this.lexmlEtaConfig?.identificarRemissaoExterna === false) return;
 
-    const matches = await lexmlLinkerClient.detectarRemissoesExternas(texto);
-    if (!matches || matches.length === 0) return;
+    const deteccoes = (this.ultimaDeteccaoExterna ??= new Map());
+    if (deteccoes.get(sourceUuid)?.texto !== texto) {
+      deteccoes.set(sourceUuid, { texto, concluida: false });
+    }
+    const concluir = (): void => {
+      const deteccao = deteccoes.get(sourceUuid);
+      if (deteccao?.texto === texto) deteccao.concluida = true;
+    };
+
+    let matches: RemissaoExternaDetectada[] | null;
+    try {
+      matches = await lexmlLinkerClient.detectarRemissoesExternas(texto);
+    } catch (erro) {
+      concluir();
+      throw erro;
+    }
+    // null: descartada por uma chamada mais nova, sem resultado para este texto.
+    if (!matches) return;
+    if (matches.length === 0) {
+      concluir();
+      return;
+    }
 
     const articulacaoAtual = rootStore.getState().elementoReducer.articulacao;
     const dispositivoAtual = findDispositivoOuEmentaByUuid(articulacaoAtual, sourceUuid);
@@ -1952,6 +1986,7 @@ export class EditorComponent extends connect(rootStore)(LitElement) {
         )
       );
     }
+    concluir();
 
     // Reconciliação (achado #4) ANTES de renderizar a externa. O reducer só atualiza o registry —
     // não remove do DOM um link interno já renderizado cujo refId saiu do registry — então também
@@ -1976,6 +2011,10 @@ export class EditorComponent extends connect(rootStore)(LitElement) {
     // O desenho do link não gera evento; revalida para o aviso de norma divergente usar o link já no DOM.
     const artigo = findDispositivoByUuid(rootStore.getState().elementoReducer.articulacao, sourceUuid, true);
     artigo?.alteracoes?.base && rootStore.dispatch(validarElementoAction.execute(createElemento(artigo, true)));
+  }
+
+  private isDeteccaoExternaPendente(uuid?: number): boolean {
+    return uuid !== undefined && this.ultimaDeteccaoExterna?.get(uuid)?.concluida === false;
   }
 
   // Rede de segurança determinística (docs/PLANO_DETECCAO_BLUR.md §2.4/§4.4), chamada por getProjetoAtualizado() para garantir sincronismo mesmo sem sair da linha antes de salvar.

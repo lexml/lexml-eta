@@ -1,5 +1,5 @@
 import { isArtigo, isCaput, isEmenta, isPena } from './../../../model/dispositivo/tipo';
-import { Dispositivo } from '../../../model/dispositivo/dispositivo';
+import { Artigo, Dispositivo } from '../../../model/dispositivo/dispositivo';
 import { isAgrupador, isIncisoCaput, isOmissis } from '../../../model/dispositivo/tipo';
 import { Elemento } from '../../../model/elemento';
 import { createElemento, createElementos, createElementoValidado, getDispositivoFromElemento, listaDispositivosRenumerados } from '../../../model/elemento/elementoUtil';
@@ -20,6 +20,7 @@ import { buildId, updateIdDispositivoAndFilhos } from '../../../model/lexml/util
 import { TipoMensagem } from '../../../model/lexml/util/mensagem';
 import { State, StateType } from '../../state';
 import { adicionaAposPena } from './adicionaAposPena';
+import { remissoesDoArtigo } from './remissoesDoArtigo';
 import { buildEventoAdicionarElemento } from '../evento/eventosUtil';
 import { isNovoDispositivoDesmembrandoAtual, MENSAGEM_ARTIGO_ALTERACAO_SEM_FILHOS_PROPRIOS, naoPodeCriarFilho, textoFoiModificado } from '../util/reducerUtil';
 import { removerMarcacaoRemissao } from '../../../util/html-util';
@@ -33,6 +34,13 @@ const calculaPosicao = (atual: Dispositivo, posicao: string): number | undefined
     return posicaoAtual;
   }
   return posicaoAtual === atual.pai!.filhos.length - 1 ? undefined : posicaoAtual + 1;
+};
+
+const preencheNormaPelaRemissaoUnica = (state: any, artigo: Artigo): void => {
+  const remissoes = remissoesDoArtigo(state.remissoesExternas, artigo);
+  if (remissoes.length === 1 && !artigo.alteracoes!.base) {
+    artigo.alteracoes!.base = remissoes[0].targetUrn;
+  }
 };
 
 export const adicionaElemento = (state: any, action: any): State => {
@@ -88,6 +96,7 @@ export const adicionaElemento = (state: any, action: any): State => {
     return retornaEstadoAtualComMensagem(state, { tipo: TipoMensagem.INFO, descricao: 'Não é possível criar dispositivos nessa situação' });
   }
 
+  const tinhaAlteracao = atual.hasAlteracao();
   let novo;
 
   if (action.posicao && action.posicao !== 'filho' && !isEmenta(atual)) {
@@ -116,6 +125,11 @@ export const adicionaElemento = (state: any, action: any): State => {
     novo = criaDispositivo(atual, action.novo.tipo, refUltimoFilho);
   } else {
     novo = createByInferencia(atual, action);
+  }
+
+  // Com detecção em andamento, o registro pode estar defasado: ela preenche a norma ao criar a remissão.
+  if (!tinhaAlteracao && atual.hasAlteracao() && !action.aguardarDeteccaoExterna) {
+    preencheNormaPelaRemissaoUnica(state, atual as Artigo);
   }
 
   if (isDispositivoCabecaAlteracao(novo)) {

@@ -7,14 +7,16 @@ import { buildPast } from '../util/stateReducerUtil';
 import { remissoesDoArtigo } from './remissoesDoArtigo';
 import { eventosRevalidacaoDoArtigo } from './revalidaArtigoDaRemissao';
 
-// Soma as remissões do lote atual, que podem ainda não estar no texto.
-const contaRemissoesDoArtigo = (remissoes: Record<string, RemissaoExternaValue>, artigo: Artigo, novaRefId: string, totalNoLote: number): number =>
-  remissoesDoArtigo(remissoes, artigo, novaRefId).length + totalNoLote;
+// A remissão nova conta sempre, pois pode ainda não estar no texto; o lote já é o total da detecção do texto inteiro.
+const contaRemissoesDoArtigo = (remissoes: Record<string, RemissaoExternaValue>, artigo: Artigo, nova: RemissaoExternaValue, totalNoLote: number): number => {
+  const validas = remissoesDoArtigo(remissoes, artigo);
+  return Math.max(validas.includes(nova) ? validas.length : validas.length + 1, totalNoLote);
+};
 
 const preencheBasePelaRemissao = (state: any, remissoes: Record<string, RemissaoExternaValue>, value: RemissaoExternaValue, totalNoLote: number): any => {
   const artigo = state.articulacao && value.sourceUuid !== undefined ? (findDispositivoByUuid(state.articulacao, value.sourceUuid) as Artigo | null) : null;
 
-  if (!artigo?.alteracoes || artigo.alteracoes.base || !value.targetUrn || contaRemissoesDoArtigo(remissoes, artigo, value.refId, totalNoLote) !== 1) {
+  if (!artigo?.alteracoes || artigo.alteracoes.base || !value.targetUrn || contaRemissoesDoArtigo(remissoes, artigo, value, totalNoLote) !== 1) {
     return undefined;
   }
 

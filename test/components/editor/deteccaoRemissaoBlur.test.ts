@@ -2,8 +2,12 @@ import { expect } from '@open-wc/testing';
 import { EditorComponent } from '../../../src/components/editor/editor.component';
 import { rootStore } from '../../../src/redux/store';
 import { ATUALIZAR_TEXTO_ELEMENTO } from '../../../src/model/lexml/acao/atualizarTextoElementoAction';
+import { ADICIONAR_ELEMENTO } from '../../../src/model/lexml/acao/adicionarElementoAction';
+import { iniciarBlocoAlteracao } from '../../../src/model/lexml/acao/blocoAlteracaoAction';
 import { ADICIONAR_REMISSAO_INTERNA } from '../../../src/model/lexml/acao/adicionarRemissaoInternaAction';
 import { REMOVER_REMISSAO_INVALIDA } from '../../../src/model/lexml/acao/removerRemissaoInvalidaAction';
+import { createElemento } from '../../../src/model/elemento/elementoUtil';
+import { createAlteracao, criaDispositivoCabecaAlteracao } from '../../../src/model/lexml/dispositivo/dispositivoLexmlFactory';
 import { openArticulacaoAction } from '../../../src/model/lexml/acao/openArticulacaoAction';
 import { criaStateComNArtigos } from '../../helpers/dispositivo-helper';
 import { lexmlLinkerClient } from '../../../src/util/lexml-linker/lexmlLinkerClient';
@@ -170,6 +174,130 @@ describe('EditorComponent — detecção híbrida de remissão (blur do disposit
     });
   });
 
+  describe('aguardarDeteccaoExterna — criação de bloco de alteração com detecção em andamento (#1112)', () => {
+    let resolver: ((matches: any) => void)[];
+    let rejeitar: ((erro: Error) => void)[];
+    const TEXTO = 'A Lei nº 14.133, passa a vigorar com as seguintes alterações:';
+
+    beforeEach(() => {
+      resolver = [];
+      rejeitar = [];
+      lexmlLinkerClient.detectarRemissoesExternas = (): Promise<any> =>
+        new Promise((res, rej) => {
+          resolver.push(res);
+          rejeitar.push(rej);
+        });
+      Object.defineProperty(editor, 'lexmlEtaConfig', { value: {}, writable: true });
+    });
+
+    function linhaAtual(htmlAnt: string, alterado = true): any {
+      const linha = criarLinhaFake({ html: TEXTO, alterado });
+      linha.blotConteudo.tamanho = TEXTO.length;
+      linha.blotConteudo.htmlAnt = htmlAnt;
+      editor._quill.linhaAtual = linha;
+      editor._quill.inicioConteudoAtual = 0;
+      return linha;
+    }
+
+    const enter = (): void => editor.adicionarElemento({ index: TEXTO.length, length: 0 });
+    const menu = (): void => editor.processarEscolhaMenu(iniciarBlocoAlteracao);
+    const marca = (): boolean => !!dispatched.filter(a => a.type === ADICIONAR_ELEMENTO).pop().aguardarDeteccaoExterna;
+
+    it('Enter com texto ainda não detectado leva a marca', () => {
+      linhaAtual('');
+
+      enter();
+
+      expect(resolver).to.have.length(1);
+      expect(marca()).to.be.true;
+    });
+
+    it('menu com texto ainda não detectado dispara a detecção e leva a marca', () => {
+      linhaAtual('');
+
+      menu();
+
+      expect(resolver).to.have.length(1);
+      expect(dispatched.findIndex(a => a.type === ATUALIZAR_TEXTO_ELEMENTO)).to.be.lessThan(dispatched.findIndex(a => a.type === ADICIONAR_ELEMENTO));
+      expect(marca()).to.be.true;
+    });
+
+    it('menu com detecção já disparada e pendente leva a marca, sem disparar outra', () => {
+      const linha = linhaAtual(TEXTO, false);
+      editor.detectarRemissoesAoSairDaLinha(linha, true);
+
+      menu();
+
+      expect(resolver).to.have.length(1);
+      expect(marca()).to.be.true;
+    });
+
+    it('sem detecção pedida, não leva a marca', () => {
+      linhaAtual(TEXTO, false);
+
+      menu();
+
+      expect(resolver).to.have.length(0);
+      expect(marca()).to.be.false;
+    });
+
+    it('com a detecção concluída, não leva a marca', async () => {
+      const linha = linhaAtual(TEXTO, false);
+      editor.detectarRemissoesAoSairDaLinha(linha, true);
+      resolver[0]([]);
+      await new Promise(r => setTimeout(r, 0));
+
+      menu();
+
+      expect(marca()).to.be.false;
+    });
+
+    it('com o mesmo texto já detectado e pedido de novo, não leva a marca', async () => {
+      const linha = linhaAtual(TEXTO, false);
+      editor.detectarRemissoesAoSairDaLinha(linha, true);
+      resolver[0]([]);
+      await new Promise(r => setTimeout(r, 0));
+      linhaAtual('A <a>Lei nº 14.133</a>, passa');
+
+      enter();
+
+      expect(resolver).to.have.length(2);
+      expect(marca()).to.be.false;
+    });
+
+    it('com a detecção descartada por outra mais nova (null), leva a marca', async () => {
+      const linha = linhaAtual(TEXTO, false);
+      editor.detectarRemissoesAoSairDaLinha(linha, true);
+      resolver[0](null);
+      await new Promise(r => setTimeout(r, 0));
+
+      menu();
+
+      expect(marca()).to.be.true;
+    });
+
+    it('com erro na detecção, não leva a marca', async () => {
+      linhaAtual(TEXTO, false);
+      const deteccao = editor.coordenarDeteccaoExterna(1, TEXTO).catch(() => undefined);
+      rejeitar[0](new Error('falha do worker'));
+      await deteccao;
+
+      menu();
+
+      expect(marca()).to.be.false;
+    });
+
+    it('com identificarRemissaoExterna false, não leva a marca', () => {
+      editor.lexmlEtaConfig = { identificarRemissaoExterna: false };
+      linhaAtual('');
+
+      enter();
+
+      expect(resolver).to.have.length(0);
+      expect(marca()).to.be.false;
+    });
+  });
+
   describe('somenteFormatoMudouNaLinha', () => {
     it('retorna true quando a linha não foi alterada', () => {
       expect(editor.somenteFormatoMudouNaLinha(criarLinhaFake({ alterado: false }))).to.be.true;
@@ -280,6 +408,38 @@ describe('EditorComponent — detecção híbrida de remissão (blur do disposit
 
   // Último bloco do arquivo de propósito: dispatch real (sem stub) muta o rootStore global de
   // forma permanente, o que poluiria os testes acima se rodasse antes deles.
+  describe('comAvisoNormaAlterada — só em artigo com bloco de alteração (#1112)', () => {
+    const URN_LEI_14133 = 'urn:lex:br:federal:lei:2021-04-01;14133';
+    const URN_LEI_8666 = 'urn:lex:br:federal:lei:1993-06-21;8666';
+
+    function avisosDoArtigo(comBloco: boolean): number {
+      (rootStore as any).dispatch = dispatchOriginal;
+      const { state, artigos } = criaStateComNArtigos(1);
+      const artigo = artigos[0];
+      // O desfazer da criação do bloco conserva o objeto, vazio e com a norma.
+      createAlteracao(artigo);
+      artigo.alteracoes.base = URN_LEI_14133;
+      comBloco && criaDispositivoCabecaAlteracao('Artigo', artigo.alteracoes);
+      rootStore.dispatch(openArticulacaoAction(state.articulacao));
+
+      const domNode = document.createElement('p');
+      domNode.innerHTML = `A <a class="lexml-remissao-externa" data-ref-id="r1" data-urn="${URN_LEI_8666}">Lei nº 8.666</a>`;
+      editor._quill.getLinha = (): any => ({ blotConteudo: { domNode } });
+
+      const elemento = { ...createElemento(artigo), mensagens: [] };
+      expect(elemento.norma).to.equal(URN_LEI_14133);
+      return editor.comAvisoNormaAlterada(elemento).mensagens.length;
+    }
+
+    it('artigo com bloco recebe o aviso', () => {
+      expect(avisosDoArtigo(true)).to.equal(1);
+    });
+
+    it('artigo sem bloco não recebe o aviso', () => {
+      expect(avisosDoArtigo(false)).to.equal(0);
+    });
+  });
+
   describe('sequência real (dispatch sem stub) — regressão do bug de ordenação do guard', () => {
     it('cria a remissão mesmo com atualizarTextoElemento já tendo sincronizado o texto no Redux', () => {
       (rootStore as any).dispatch = dispatchOriginal;

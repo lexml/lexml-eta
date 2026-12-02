@@ -29,8 +29,8 @@ const criaEstado = (texto: string, comAlteracao = true): void => {
   state = { articulacao, past: [], present: [], future: [], ui: { events: [] }, remissoesExternas: {} } as any;
 };
 
-const adiciona = (refId: string, urn: string, totalNoLote = 1): void => {
-  const value: RemissaoExternaValue = { refId, targetUrn: urn, targetNomeNorma: '', sourceUuid: artigo.uuid };
+const adiciona = (refId: string, urn: string, totalNoLote = 1, textoRef?: string): void => {
+  const value: RemissaoExternaValue = { refId, targetUrn: urn, targetNomeNorma: '', sourceUuid: artigo.uuid, textoRef };
   state = elementoReducer(state, adicionarRemissaoExternaAction(value, totalNoLote));
 };
 
@@ -109,6 +109,33 @@ describe('adicionaRemissaoExterna (preenchimento do base pela remissão única)'
     state.remissoesExternas = { r1: { refId: 'r1', targetUrn: URN_LEI_14133, targetNomeNorma: '', textoRef: 'Lei nº 14.133', sourceUuid: artigo.uuid } };
 
     adiciona('r2', URN_LEI_8666);
+
+    expect(artigo.alteracoes!.base ?? '').to.equal('');
+  });
+
+  it('a mesma citação detectada duas vezes conta como uma só remissão', () => {
+    criaEstado('A Lei nº 14.133, passa a vigorar com as seguintes alterações:');
+    state.remissoesExternas = { r1: { refId: 'r1', targetUrn: URN_LEI_14133, targetNomeNorma: '', textoRef: 'Lei nº 14.133', sourceUuid: artigo.uuid } };
+
+    adiciona('r2', URN_LEI_14133, 1, 'Lei nº 14.133');
+
+    expect(artigo.alteracoes!.base).to.equal(URN_LEI_14133);
+  });
+
+  it('a citação completada depois de detectada conta como uma só remissão, a mais recente', () => {
+    criaEstado('A Lei nº 14.133, de 1º de abril de 2021, passa a vigorar com as seguintes alterações:');
+    state.remissoesExternas = { r1: { refId: 'r1', targetUrn: URN_LEI_8666, targetNomeNorma: '', textoRef: 'Lei nº 14.133', sourceUuid: artigo.uuid } };
+
+    adiciona('r2', URN_LEI_14133, 1, 'Lei nº 14.133, de 1º de abril de 2021');
+
+    expect(artigo.alteracoes!.base).to.equal(URN_LEI_14133);
+  });
+
+  it('não preenche com duas citações da mesma norma em trechos distintos', () => {
+    criaEstado('A Lei nº 14.133, alterada pela Lei nº 14.133, passa a vigorar com as seguintes alterações:');
+    state.remissoesExternas = { r1: { refId: 'r1', targetUrn: URN_LEI_14133, targetNomeNorma: '', textoRef: 'Lei nº 14.133', sourceUuid: artigo.uuid } };
+
+    adiciona('r2', URN_LEI_14133, 1, 'Lei nº 14.133');
 
     expect(artigo.alteracoes!.base ?? '').to.equal('');
   });
