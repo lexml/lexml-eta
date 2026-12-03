@@ -241,7 +241,7 @@ export const getJsonixFromTexto = async (texto: string): Promise<any> => {
   };
 
   try {
-    const response = await fetch('https://www6ghml.senado.leg.br/editor-emendas/api/parser/jsonix', options);
+    const response = await fetch('https://www3.congressonacional.leg.br/editor-emendas/api/parser/jsonix', options);
     return await response.json();
   } catch (err) {
     return console.error(err);
