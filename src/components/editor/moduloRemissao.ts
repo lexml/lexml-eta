@@ -756,6 +756,10 @@ class ModuloRemissao extends Module {
       if (linkExistente) {
         const blot = PrivateQuill.find(linkExistente);
         if (blot?.statics?.blotName === 'remissao-interna') {
+          if (remissao.valida === false) {
+            linkExistente.classList.add('lexml-remissao-invalida');
+            continue;
+          }
           // Usa 'silent' para não disparar observableSelectionChange (que só notifica ao mudar de linha).
           const textoBlot = (linkExistente.textContent || '').trim();
           const textoNovo = (remissao.textoRef || '').trim();

@@ -86,6 +86,26 @@ describe('Mensagem de remissão inválida', () => {
     expect(eventosComRemissao).to.have.length(0);
   });
 
+  it('mantém a entrada original da inválida que continua no DOM ao remover outra inválida do mesmo dispositivo', () => {
+    const { state, artigos } = criaStateComNArtigos(3);
+    const [art1] = artigos;
+    const restante = { refId: 'ref2', targetLexmlId: 'art99', targetUuid: undefined, textoRef: 'art. 99', sourceUuid: art1.uuid, valida: false as const, idPersistido: '_ri2' };
+
+    const stateComInvalidas: State = {
+      ...state,
+      remissoes: {
+        [art1.uuid!]: [{ refId: 'ref1', targetLexmlId: 'art98', textoRef: 'art. 98', sourceUuid: art1.uuid, valida: false, idPersistido: '_ri1' }, restante],
+      },
+    };
+
+    // Valor lido do DOM, como getRemissoes(): sem idPersistido, textoRef nem sourceUuid.
+    const doDom = { refId: 'ref2', targetLexmlId: 'art99', targetUuid: 0, targetRotulo: 'art. 99' };
+    const newState = removerRemissaoInvalida(stateComInvalidas, { sourceUuid: art1.uuid, remissoesRestantes: [doDom] });
+
+    expect(newState.remissoes![art1.uuid!]).to.deep.equal([restante]);
+    expect(eventosComMensagemRemissao(newState.ui!.events)).to.have.length(1);
+  });
+
   // ─────────────────────────────────────────────────────────────
   // state.remissoes[A.uuid] tem valida:false após remoção de B
   // ─────────────────────────────────────────────────────────────

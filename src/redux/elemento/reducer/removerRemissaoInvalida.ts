@@ -19,10 +19,10 @@ export const removerRemissaoInvalida = (state: any, action: any): State => {
     return { ...state, ui: { ...state.ui, events: [] } };
   }
 
-  // Re-aplica valida:false nas inválidas que ainda estão no DOM
+  // Inválida ainda no DOM mantém a entrada do registro: o DOM não traz idPersistido nem textoRef, e sem eles o id gravado no link e o da lista divergiriam ao salvar.
   const invalidasRestantes = oldInvalidas.filter((r: any) => restantesRefIds.has(r.refId));
-  const invalidasRestantesRefIds = new Set(invalidasRestantes.map((r: any) => r.refId));
-  const novaEntradas = (action.remissoesRestantes ?? []).map((r: any) => (invalidasRestantesRefIds.has(r.refId) ? { ...r, valida: false } : r));
+  const invalidasRestantesPorRefId = new Map(invalidasRestantes.map((r: any) => [r.refId, r]));
+  const novaEntradas = (action.remissoesRestantes ?? []).map((r: any) => invalidasRestantesPorRefId.get(r.refId) ?? r);
 
   const novoRegistro = { ...(state.remissoes || {}), [action.sourceUuid]: novaEntradas };
 

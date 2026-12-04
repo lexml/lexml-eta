@@ -12,9 +12,8 @@ import { gerarRefId } from '../../../model/remissao/refId';
 import { MENSAGEM_REMISSAO_INVALIDA, RemissaoInternaValue } from '../../../model/remissao/remissao';
 
 export const load = (articulacao: Articulacao, modo?: string, configuracaoPaginacao?: ConfiguracaoPaginacao, idsRemissoesInvalidas?: string[]): State => {
-  const elementos = getElementos(articulacao);
-
   const { remissoes, alertas, eventosValidacao } = detectarRemissoesInvalidasAoCarregar(articulacao, idsRemissoesInvalidas);
+  const elementos = getElementos(articulacao);
 
   return {
     articulacao,
@@ -37,6 +36,7 @@ export const load = (articulacao: Articulacao, modo?: string, configuracaoPagina
 const REGEX_TAG_A = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
 const REGEX_LEXML_REF = /\bdata-lexml-ref="([^"]+)"/;
 const REGEX_RI_ID = /\bdata-ri-id="([^"]+)"/;
+const REGEX_REF_ID = /\bdata-ref-id="([^"]+)"/;
 
 // Remove marcador de fim de rótulo (" –", ".", ")") — sobra da forma inline do texto, não cabe num rótulo isolado.
 const limparRotulo = (rotulo: string): string => rotulo.replace(/[\s.)–-]+$/, '');
@@ -84,14 +84,12 @@ const detectarRemissoesInvalidasAoCarregar = (
 
     const invalidasDoDispositivo: RemissaoInternaValue[] = [];
     REGEX_TAG_A.lastIndex = 0;
-    let match: RegExpExecArray | null;
-
-    while ((match = REGEX_TAG_A.exec(dispositivo.texto)) !== null) {
-      const attrs = match[1];
-      if (!attrs.includes('lexml-remissao-interna')) continue;
+    // O link e o registro precisam compartilhar a identidade antes de criar os Elementos da UI.
+    dispositivo.texto = dispositivo.texto.replace(REGEX_TAG_A, (match, attrs: string, conteudo: string) => {
+      if (!attrs.includes('lexml-remissao-interna')) return match;
 
       const lexmlRefMatch = attrs.match(REGEX_LEXML_REF);
-      if (!lexmlRefMatch) continue;
+      if (!lexmlRefMatch) return match;
 
       const targetLexmlId = lexmlRefMatch[1];
       const riIdMatch = attrs.match(REGEX_RI_ID);
@@ -100,11 +98,13 @@ const detectarRemissoesInvalidasAoCarregar = (
       // Lista de metadados é autoritativa: um id nela consta é inválido mesmo que o destino
       // textual tenha voltado a resolver (id reaproveitado por outro dispositivo após reestruturação).
       const invalidoPelaLista = idPersistido !== undefined && idsInvalidosConhecidos.has(idPersistido);
-      if (!invalidoPelaLista && buscaDispositivoById(articulacao, targetLexmlId)) continue; // destino existe — válido
+      if (!invalidoPelaLista && buscaDispositivoById(articulacao, targetLexmlId)) return match;
 
-      const textoRef = match[2].replace(/<[^>]*>/g, '').trim();
+      const textoRef = conteudo.replace(/<[^>]*>/g, '').trim();
+      const refIdExistente = attrs.match(REGEX_REF_ID)?.[1];
+      const refId = refIdExistente ?? gerarRefId();
       invalidasDoDispositivo.push({
-        refId: gerarRefId(),
+        refId,
         targetLexmlId,
         targetUuid: undefined,
         textoRef,
@@ -113,7 +113,8 @@ const detectarRemissoesInvalidasAoCarregar = (
         valida: false,
         ...(idPersistido && { idPersistido }),
       });
-    }
+      return refIdExistente ? match : `<a${attrs} data-ref-id="${refId}">${conteudo}</a>`;
+    });
 
     if (invalidasDoDispositivo.length === 0) return;
 

@@ -254,12 +254,13 @@ describe('Invalidação: remissão para parágrafo filho invalidada ao excluir o
     cy.getContainerArtigoByNumero(2).digitarTextoRemissao('Conforme o § 1º do art. 1º, aplica-se.');
     cy.getContainerArtigoByNumero(2).find('p.texto__dispositivo').should('contain.text', '§ 1º do art. 1');
     cy.getContainerArtigoByNumero(2).dispararDeteccaoRemissao();
-    cy.getContainerArtigoByNumero(2).find(SEL_LINK).should('have.length', 1).and('have.attr', 'data-lexml-ref', 'art1_par1');
+    // Único parágrafo do artigo: o id leva o sufixo "u" (parágrafo único), mesmo citado como "§ 1º".
+    cy.getContainerArtigoByNumero(2).find(SEL_LINK).should('have.length', 1).and('have.attr', 'data-lexml-ref', 'art1_par1u');
 
     // Filler para Art. 3 (âncora); § 1 não precisa de filler — será excluída junto com Art. 1
     cy.getContainerArtigoByNumero(3).alterarTextoDoDispositivo('Ficam revogadas as disposições contrárias.');
 
-    // Exclui Art. 1 (e implicitamente § 1) → ex-Art. 2 vira Art. 1 com link para art1_par1 excluído
+    // Exclui Art. 1 (e implicitamente § 1) → ex-Art. 2 vira Art. 1 com link para art1_par1u excluído
     cy.getContainerArtigoByNumero(1).selecionarOpcaoDeMenuDoDispositivo('Remover');
     cy.get('div.container__elemento.elemento-tipo-artigo').should('have.length', 2);
   });
