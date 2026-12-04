@@ -237,7 +237,7 @@ export const getJsonixFromTexto = async (texto: string): Promise<any> => {
   const options = {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain' },
-    body: texto,
+    body: removeAllHtmlTags(texto),
   };
 
   try {
