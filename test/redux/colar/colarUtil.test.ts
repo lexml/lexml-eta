@@ -1,7 +1,23 @@
 import { expect } from '@open-wc/testing';
-import { ajustarRotuloArtigo, converterSufixoDosRotulos } from '../../../src/redux/elemento/util/colarUtil';
+import { ajustarRotuloArtigo, converterSufixoDosRotulos, getJsonixFromTexto } from '../../../src/redux/elemento/util/colarUtil';
 
 describe('Testando funções do colarUtil', () => {
+  it('envia texto sem tags HTML ao parser, preservando o conteúdo e as quebras de linha', async () => {
+    const fetchOriginal = window.fetch;
+    let requisicao: RequestInit | undefined;
+    window.fetch = async (_url, options) => {
+      requisicao = options;
+      return new Response(JSON.stringify({ resultado: 'ok' }));
+    };
+    try {
+      const resultado = await getJsonixFromTexto('<b>Direitos e garantias</b>\nArt. 1º Texto <i>destacado</i> com x<sup>2</sup>.\n§ 1º Outro texto.');
+      expect(requisicao?.body).to.equal('Direitos e garantias\nArt. 1º Texto destacado com x2.\n§ 1º Outro texto.');
+      expect(resultado).to.deep.equal({ resultado: 'ok' });
+    } finally {
+      window.fetch = fetchOriginal;
+    }
+  });
+
   it('ajustarRotuloArtigo', () => {
     const texto = 'Art.          1 Novo texto para o artigo.';
     expect(ajustarRotuloArtigo(texto).startsWith('Art. 1 Novo texto')).to.be.true;
