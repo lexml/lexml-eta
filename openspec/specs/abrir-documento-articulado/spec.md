@@ -198,11 +198,15 @@ Ao abrir um documento com revisão `excluido` cujo dispositivo contém `Alteraca
 - **THEN** o bloco de alteração do excluído é preservado nos dois arquivos
 
 ### Requirement: Reconstrução das operações de dispositivo movido com bloco de alteração
-Ao abrir um documento com revisão `movido` ou `transformado` em dispositivo que contém bloco de alteração, o sistema SHALL reconstruir uma única revisão principal, e os dispositivos do bloco SHALL ser associados a ela sem revisões principais próprias.
+Ao abrir um documento com revisão `movido` ou `transformado` em dispositivo que contém bloco de alteração, o sistema SHALL reconstruir uma única revisão principal para a movimentação ou transformação, e os dispositivos do bloco SHALL ser associados a ela sem revisões principais próprias, exceto quando o arquivo registrar uma revisão do próprio dispositivo do bloco: nesse caso, essa revisão SHALL ser reconstruída como revisão própria do dispositivo, com marca e aceitar e recusar.
 
 #### Scenario: Artigo movido reaberto
 - **WHEN** o usuário abre um documento com uma revisão `movido;3` em um artigo que altera norma
 - **THEN** o editor exibe uma única marca de revisão, e rejeitá-la devolve o artigo e o bloco à posição 3
+
+#### Scenario: Artigo movido reaberto com dispositivo do bloco alterado
+- **WHEN** o usuário abre um documento com uma revisão `movido;3` em um artigo que altera norma e uma revisão `alterado` num artigo do bloco de alteração dele
+- **THEN** o editor exibe a marca de dispositivo movido no artigo e a marca própria de texto alterado no artigo do bloco, e a quantidade de revisões é dois
 
 ### Requirement: Reconstrução das operações de cada revisão
 Ao abrir um documento, o sistema SHALL reconstruir, a partir do atributo `revisao` e do conteúdo filho de cada `RevisaoArticulacao`, as operações registradas (`adicionado`, `excluido`, `alterado`, `movido`, `transformado`, `alteracaoRotulo`), inclusive combinadas, de modo que as marcas exibidas descrevam todas as operações, com a mesma descrição da sessão de edição em que a revisão foi criada, e o conteúdo, o título, a posição, o tipo e o rótulo anteriores possam ser restaurados. Quando o filho de uma revisão `alterado` for um dispositivo, o sistema SHALL ler dele o texto anterior e o título anterior, e a ausência de `TituloDispositivo` nesse dispositivo SHALL significar que não havia título. Um parágrafo solto como filho SHALL ser aceito na leitura, com o título anterior igual ao atual. Operações desconhecidas SHALL ser ignoradas, sem impedir a leitura das demais.
