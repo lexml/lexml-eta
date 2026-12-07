@@ -10,6 +10,7 @@ import {
   getReferenciaDeOrigem,
   getUuidPaiEfetivoDoElemento,
   rotuloDoTipoPorNumero,
+  tipoDoDescendenteDeslocado,
 } from '../../../../redux/elemento/util/revisaoUtil';
 import { APLICAR_REVISOES } from '../../acao/aplicarRevisoes';
 import { criaDispositivo, createArticulacao } from '../../dispositivo/dispositivoLexmlFactory';
@@ -90,7 +91,6 @@ const origemDaMovimentacao = (dispositivo: Dispositivo, apos: Elemento, posicaoO
     : { pai: clone(apos.hierarquia!.pai!), posicao: posicaoOriginal - 1 };
 
 const NIVEL_DO_TIPO: Record<string, number> = { Inciso: 1, Alinea: 2, Item: 3 };
-const TIPO_DO_NIVEL = ['', 'Inciso', 'Alinea', 'Item'];
 
 // Heurística (TAB/SHIFT_TAB, um nível): o arquivo guarda só o tipo original, não o lugar de origem.
 const origemDaTransformacao = (dispositivo: Dispositivo, tipoOriginal: string): { pai: Referencia; posicao: number } | undefined => {
@@ -107,13 +107,6 @@ const origemDaTransformacao = (dispositivo: Dispositivo, tipoOriginal: string): 
   const irmaos = dispositivo.pai.filhos;
   const anterior = irmaos[irmaos.indexOf(dispositivo) - 1];
   return anterior ? { pai: referenciaDoPai(anterior), posicao: anterior.filhos.length } : undefined;
-};
-
-// Os descendentes acompanham a transformação da principal: o mesmo deslocamento de nível.
-const tipoOriginalDoDescendente = (tipoAtual: string | undefined, tipoOriginalDaPrincipal: string, tipoAtualDaPrincipal: string): string | undefined => {
-  const deslocamento = NIVEL_DO_TIPO[tipoAtualDaPrincipal] - NIVEL_DO_TIPO[tipoOriginalDaPrincipal];
-  const nivel = NIVEL_DO_TIPO[tipoAtual ?? ''];
-  return Number.isNaN(deslocamento) || !nivel ? tipoAtual : TIPO_DO_NIVEL[nivel - deslocamento] ?? tipoAtual;
 };
 
 // Deriva número e rótulo anteriores do id (só em alteração de norma, onde o rótulo vem do id); id de outro tipo não se deriva.
@@ -139,16 +132,30 @@ const derivaRotuloDoId = (dispositivo: Dispositivo, idOriginal: string): { numer
 const operacaoDoDescendente = (antes: Elemento, apos: Elemento): { nome: string; argumento: string } =>
   antes.tipo !== apos.tipo ? { nome: 'transformado', argumento: (antes.tipo ?? '').toLowerCase() } : { nome: 'movido', argumento: String((apos.hierarquia?.posicao ?? 0) + 1) };
 
-const reconstroiRevisoesDeDispositivo = (articulacao: Articulacao, lida: RevisaoArticulacaoLida): RevisaoElemento[] => {
+// Descendente liga-se à revisão do pai no grupo (como na exclusão); sem ela, à da raiz.
+const ligaAoPaiNoGrupo = (elementos: Elemento[], revisoes: RevisaoElemento[]): void => {
+  const porUuid = new Map<number | undefined, RevisaoElemento>(elementos.map((e, i) => [e.uuid, revisoes[i]]));
+  revisoes.slice(1).forEach((revisao, i) => {
+    revisao.idRevisaoElementoPai = (porUuid.get(getUuidPaiEfetivoDoElemento(elementos[i + 1])) ?? revisoes[0]).id;
+    revisao.idRevisaoElementoPrincipal = revisoes[0].id;
+  });
+};
+
+const reconstroiRevisoesDeDispositivo = (articulacao: Articulacao, lida: RevisaoArticulacaoLida, uuidsIncluidosComRevisaoPropria: Set<number | undefined>): RevisaoElemento[] => {
   const dispositivo = buscaDispositivoById(articulacao, lida.refIdDispositivo!);
   if (!dispositivo) {
     return [];
   }
-  const elementos = getElementos(dispositivo, false, true);
 
   if (temOperacao(lida, 'adicionado')) {
-    return elementos.map(e => novaRevisao(StateType.ElementoIncluido, lida, undefined, clone(e)));
+    const incluidos = getElementos(dispositivo, false, true);
+    const revisoesDaInclusao = incluidos.map(e => novaRevisao(StateType.ElementoIncluido, lida, undefined, clone(e)));
+    ligaAoPaiNoGrupo(incluidos, revisoesDaInclusao);
+    return revisoesDaInclusao;
   }
+
+  // Descendente incluído depois da movimentação não acompanhou o pai: não ganha carona (#1117).
+  const elementos = getElementos(dispositivo, false, true).filter((e, i) => i === 0 || !uuidsIncluidosComRevisaoPropria.has(e.uuid));
 
   const posicaoOriginal = argumentoDe(lida, 'movido');
   const nomeTipoOriginal = argumentoDe(lida, 'transformado');
@@ -174,7 +181,7 @@ const reconstroiRevisoesDeDispositivo = (articulacao: Articulacao, lida: Revisao
   }
 
   const tipoOriginal = nomeTipoOriginal && nomeDoTipo(nomeTipoOriginal);
-  return elementos.map((apos, i) => {
+  const revisoes = elementos.map((apos, i) => {
     const antes = i === 0 ? comEstadoAnterior(apos, lida) : comTexto(apos);
     if (i === 0) {
       comRotuloOriginal(antes);
@@ -186,7 +193,7 @@ const reconstroiRevisoesDeDispositivo = (articulacao: Articulacao, lida: Revisao
         antes.hierarquia = { ...antes.hierarquia, pai: origem.pai, posicao: origem.posicao };
       }
     } else if (tipoOriginal) {
-      antes.tipo = tipoOriginalDoDescendente(apos.tipo, tipoOriginal, elementos[0].tipo!);
+      antes.tipo = tipoDoDescendenteDeslocado(apos.tipo, elementos[0].tipo, tipoOriginal);
       antes.rotulo = rotuloDoTipoPorNumero(antes.tipo, apos.numero) ?? apos.rotulo;
     }
     // Cada descendente tem a própria operação (a da sessão original), não as da principal.
@@ -197,6 +204,12 @@ const reconstroiRevisoesDeDispositivo = (articulacao: Articulacao, lida: Revisao
     }
     return revisao;
   });
+  // Como na sessão: toda carona aponta para a raiz do grupo.
+  revisoes.slice(1).forEach(r => {
+    r.idRevisaoElementoPai = revisoes[0].id;
+    r.idRevisaoElementoPrincipal = revisoes[0].id;
+  });
+  return revisoes;
 };
 
 interface LugarDaExclusao {
@@ -278,12 +291,7 @@ const reconstroiRevisoesDeExclusao = (
   const revisoes = elementos.map(e => novaRevisao(StateType.ElementoRemovido, lida, clone(e), { ...clone(e), acoesPossiveis: [] }));
   // O mesmo id que devolve a situação: o comentário gravado no excluído é ligado por ele (c02).
   idsNoArquivo.forEach((id, i) => id !== undefined && revisaoPorIdNoArquivo?.set(id, revisoes[i].id));
-  const porUuid = new Map<number | undefined, RevisaoElemento>(elementos.map((e, i) => [e.uuid, revisoes[i]]));
-  revisoes.slice(1).forEach((revisao, i) => {
-    const pai = porUuid.get(getUuidPaiEfetivoDoElemento(elementos[i + 1])) ?? revisoes[0];
-    revisao.idRevisaoElementoPai = pai.id;
-    revisao.idRevisaoElementoPrincipal = revisoes[0].id;
-  });
+  ligaAoPaiNoGrupo(elementos, revisoes);
   return revisoes;
 };
 
@@ -342,7 +350,13 @@ export const reconstroiRevisoes = (
       return [];
     }
   };
-  const naoExcluidas = lidas.filter(l => !l.excluido).flatMap(l => tentar(() => reconstroiRevisoesDeDispositivo(articulacao, l)));
+  const uuidsIncluidosComRevisaoPropria = new Set(
+    lidas
+      .filter(l => !l.excluido && temOperacao(l, 'adicionado'))
+      .map(l => buscaDispositivoById(articulacao, l.refIdDispositivo!))
+      .flatMap(d => (d ? getElementos(d, false, true).map(e => e.uuid) : []))
+  );
+  const naoExcluidas = lidas.filter(l => !l.excluido).flatMap(l => tentar(() => reconstroiRevisoesDeDispositivo(articulacao, l, uuidsIncluidosComRevisaoPropria)));
   const excluidas = lidas.filter(l => l.excluido);
   const reconstruidas = excluidas.length ? tentar(() => reconstroiRevisoesDeExclusoes(articulacao, excluidas, situacaoPorId, revisaoPorIdNoArquivo)) : [];
   return [...naoExcluidas, ...reconstruidas];

@@ -16,6 +16,7 @@ import { Eventos } from '../evento/eventos';
 import { getElementosAlteracaoASeremAtualizados } from '../util/reducerUtil';
 import { findRevisaoById, identificarRevisaoElementoPai, isRevisaoDeExclusao, isRevisaoElemento, isRevisaoPrincipal } from '../util/revisaoUtil';
 import { Dispositivo } from './../../../model/dispositivo/dispositivo';
+import { APLICAR_REVISOES } from '../../../model/lexml/acao/aplicarRevisoes';
 
 export const aplicaRevisoes = (state: any, action: any): State => {
   let alertas = [];
@@ -104,7 +105,11 @@ const processaRevisoes = (state: State, revisoes: Revisao[]): StateEvent[] => {
     }
   });
 
-  state.revisoes = identificarRevisaoElementoPai(state, state.revisoes!);
+  // As do arquivo já vêm ligadas por reconstroiRevisoes, e o arquivo só grava principais: religá-las tornaria uma revisão própria carona (#1117).
+  identificarRevisaoElementoPai(
+    state,
+    state.revisoes!.filter(r => !isRevisaoElemento(r) || (r as RevisaoElemento).actionType !== APLICAR_REVISOES)
+  );
 
   return [{ stateType: StateType.ElementoIncluido, elementos: elementosExcluidosEmModoDeRevisao }];
 };

@@ -626,6 +626,48 @@ describe('Documento articulado — revisões da hierarquia pelo CLI real e XSD',
     expect(rejeitada(reaberto)).to.equal(rejeitada(sessao));
   });
 
+  // #1117: revisões próprias de descendentes de artigo movido (alterado, excluído e incluído).
+  const sessaoComFilhosRevisadosDeMovido = (): State => {
+    let s = elementoReducer(undefined, {
+      type: ABRIR_ARTICULACAO,
+      articulacao: buildProjetoNormaFromJsonix(MPV_905_2019).articulacao!,
+      classificacao: ClassificacaoDocumento.PROJETO,
+    });
+    s = elementoReducer(s, { type: ATUALIZAR_USUARIO, usuario: { nome: 'Fulano de Tal', id: 'sf:fulano', sigla: 'FT' } });
+    s = elementoReducer(s, { type: ATIVAR_DESATIVAR_REVISAO });
+    s = elementoReducer(s, { type: MOVER_ELEMENTO_ABAIXO, atual: elemento(s, 'art10') });
+    const alterado = elemento(s, 'art11_cpt_inc1');
+    alterado.conteudo!.texto = 'inciso alterado;';
+    s = elementoReducer(s, { type: ATUALIZAR_TEXTO_ELEMENTO, atual: alterado });
+    s = elementoReducer(s, { type: REMOVER_ELEMENTO, atual: elemento(s, 'art11_cpt_inc2') });
+    return elementoReducer(s, { type: ADICIONAR_ELEMENTO, atual: elemento(s, 'art11_cpt_inc1'), novo: { tipo: 'Inciso' } });
+  };
+
+  it('revisões próprias de descendentes de artigo movido vão e voltam pelo CLI, e recusar a movimentação dá o mesmo resultado (#1117)', async () => {
+    const sessao = sessaoComFilhosRevisadosDeMovido();
+    expect(
+      principais(sessao)
+        .map(r => r.revisao)
+        .sort()
+    ).to.deep.equal(['adicionado', 'alterado', 'excluido', 'movido;10']);
+    const salvo = criarDocumentoArticulado(sessao.articulacao!.projetoNorma!, URN, {}, {}, { revisoes: montaRevisoesArticulacao(sessao)! });
+    const retorno = await executeServerCommand<Resultado, unknown>('validar-documento-lexml', salvo);
+    expect(retorno.valido, retorno.erro).to.equal(true);
+    expect(retorno.jsonix.value.metadado.metadadoProprietario).to.deep.equal(salvo.value.metadado.metadadoProprietario);
+
+    const aberto = abreArticulacao(lerDocumentoArticulado(retorno.jsonix));
+    const reaberto = elementoReducer(aberto, aplicarRevisoesAction.execute(reconstroiRevisoes(aberto.articulacao!, lerMetadadoLexEdit(retorno.jsonix).revisoesLidas!)));
+
+    expect(resumo(reaberto)).to.deep.equal(resumo(sessao));
+    expect(json(reaberto)).to.equal(json(sessao));
+    // Uma recusa por estado: o reducer altera a articulação compartilhada.
+    const movimentacao = (s: State): RevisaoElemento => principais(s).find(r => r.revisao === 'movido;10')!;
+    const recusadaReaberto = elementoReducer(reaberto, { type: REJEITAR_REVISAO, revisao: movimentacao(reaberto) });
+    const recusadaSessao = elementoReducer(sessao, { type: REJEITAR_REVISAO, revisao: movimentacao(sessao) });
+    expect(json(recusadaReaberto)).to.equal(json(recusadaSessao));
+    expect(resumo(recusadaReaberto)).to.deep.equal(resumo(recusadaSessao));
+  });
+
   it('o XSD rejeita uma revisão sem o atributo obrigatório revisao', async () => {
     const sessao = sessaoComAsCincoOperacoes();
     const grupo = montaRevisoesArticulacao(sessao)!;

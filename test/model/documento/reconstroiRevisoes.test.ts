@@ -1,10 +1,8 @@
 import { expect } from '@open-wc/testing';
 import { State } from '../../../src/redux/state';
-import { MPV_905_2019 } from '../../doc/mpv_905_2019';
 import { MPV_1234_2024 } from '../../doc/mpv_1234_2024';
 import { RENUMERAR_ELEMENTO } from '../../../src/model/lexml/acao/renumerarElementoAction';
 import { buildProjetoNormaFromJsonix, lerRevisoesArticulacao, lerSituacaoNaNormaVigente } from '../../../src/model/lexml/documento/conversor/buildProjetoNormaFromJsonix';
-import { buildJsonixArticulacaoFromProjetoNorma } from '../../../src/model/lexml/documento/conversor/buildJsonixFromProjetoNorma';
 import { montaRevisoesArticulacao } from '../../../src/model/lexml/documento/conversor/revisaoArticulacao';
 import { reconstroiRevisoes } from '../../../src/model/lexml/documento/conversor/reconstroiRevisoes';
 import { criarDocumentoArticulado } from '../../../src/model/lexml/documento/documentoArticulado';
@@ -16,7 +14,6 @@ import { ATUALIZAR_USUARIO } from '../../../src/model/lexml/acao/atualizarUsuari
 import { ATIVAR_DESATIVAR_REVISAO } from '../../../src/model/lexml/acao/ativarDesativarRevisaoAction';
 import { ADICIONAR_ELEMENTO } from '../../../src/model/lexml/acao/adicionarElementoAction';
 import { REMOVER_ELEMENTO } from '../../../src/model/lexml/acao/removerElementoAction';
-import { ATUALIZAR_TEXTO_ELEMENTO } from '../../../src/model/lexml/acao/atualizarTextoElementoAction';
 import { MOVER_ELEMENTO_ABAIXO } from '../../../src/model/lexml/acao/moverElementoAbaixoAction';
 import { TAB } from '../../../src/model/lexml/acao/tabAction';
 import { SHIFT_TAB } from '../../../src/model/lexml/acao/shiftTabAction';
@@ -24,42 +21,12 @@ import { MOVER_ELEMENTO_ACIMA } from '../../../src/model/lexml/acao/moverElement
 import { REJEITAR_REVISAO } from '../../../src/model/lexml/acao/rejeitarRevisaoAction';
 import { ACEITAR_REVISAO } from '../../../src/model/lexml/acao/aceitarRevisaoAction';
 import { buscaDispositivoById } from '../../../src/model/lexml/hierarquia/hierarquiaUtil';
-import { createElemento } from '../../../src/model/elemento/elementoUtil';
 import { isRevisaoPrincipal } from '../../../src/redux/elemento/util/revisaoUtil';
 import { RevisaoElemento } from '../../../src/model/revisao/revisao';
 import { montaTextoDiff } from '../../../src/components/editor/exibirDiferencaDialog';
-
-const URN = 'urn:lex:br:senado.federal:projeto.lei:2026;1';
+import { abre, abreComRevisoes, altera, elemento, json, principais, URN } from './reconstroiRevisoesIdaEVolta';
 
 let a: State;
-
-const abre = (): State => {
-  const projetoNorma = buildProjetoNormaFromJsonix(MPV_905_2019);
-  const s = elementoReducer(undefined, { type: ABRIR_ARTICULACAO, articulacao: projetoNorma.articulacao!, classificacao: ClassificacaoDocumento.PROJETO });
-  const comUsuario = elementoReducer(s, { type: ATUALIZAR_USUARIO, usuario: { nome: 'Fulano de Tal', id: 'sf:fulano', sigla: 'FT' } });
-  return elementoReducer(comUsuario, { type: ATIVAR_DESATIVAR_REVISAO });
-};
-
-const elemento = (s: State, id: string): ReturnType<typeof createElemento> => createElemento(buscaDispositivoById(s.articulacao!, id)!);
-
-const altera = (s: State, id: string, texto: string): State => {
-  const e = elemento(s, id);
-  e.conteudo!.texto = texto;
-  return elementoReducer(s, { type: ATUALIZAR_TEXTO_ELEMENTO, atual: e });
-};
-
-const principais = (s: State): RevisaoElemento[] => s.revisoes!.filter(isRevisaoPrincipal) as RevisaoElemento[];
-
-const json = (s: State): string => JSON.stringify(buildJsonixArticulacaoFromProjetoNorma(s.articulacao!));
-
-// Estado B: a articulação salva de A, aberta de novo, com as revisões lidas do arquivo e reaplicadas.
-const abreComRevisoes = (origem: State): State => {
-  const documento = criarDocumentoArticulado(origem.articulacao!.projetoNorma!, URN, {}, {}, {});
-  const projetoNorma = buildProjetoNormaFromJsonix(documento, true);
-  const aberto = elementoReducer(undefined, { type: ABRIR_ARTICULACAO, articulacao: projetoNorma.articulacao!, classificacao: ClassificacaoDocumento.PROJETO });
-  const lidas = lerRevisoesArticulacao(montaRevisoesArticulacao(origem)!);
-  return elementoReducer(aberto, aplicarRevisoesAction.execute(reconstroiRevisoes(aberto.articulacao!, lidas)));
-};
 
 const resumo = (s: State): any[] => principais(s).map(r => ({ operacoes: r.revisao, stateType: r.stateType, tipo: r.elementoAposRevisao.tipo, usuario: r.usuario?.nome }));
 
