@@ -1,13 +1,16 @@
-import { isRevisaoDeModificacao, isRevisaoDeTransformacao, mergeEventosStatesAposAceitarOuRejeitarMultiplasRevisoes } from './../util/revisaoUtil';
+import { aplicarEmLote, isRevisaoDeModificacao } from './../util/revisaoUtil';
 import { validaDispositivo } from '../../../model/lexml/dispositivo/dispositivoValidator';
 import { updateIdDispositivoAndFilhos } from '../../../model/lexml/util/idUtil';
 import { isCaput, isPena } from './../../../model/dispositivo/tipo';
+import { Dispositivo } from '../../../model/dispositivo/dispositivo';
 import { Elemento } from '../../../model/elemento/elemento';
+import { Counter } from '../../../util/counter';
 import {
   createElemento,
   createElementoValidado,
   criaListaElementosAfinsValidados,
   getDispositivoFromElemento,
+  getElementos,
   listaDispositivosRenumerados,
 } from '../../../model/elemento/elementoUtil';
 import { getDispositivoAndFilhosAsLista, getDispositivoAnteriorNaSequenciaDeLeitura, getUltimoFilho } from '../../../model/lexml/hierarquia/hierarquiaUtil';
@@ -16,17 +19,19 @@ import { State, StateEvent, StateType } from '../../state';
 import { buildEventoAtualizacaoElemento, getElementosRemovidosEIncluidos, unificarEvento } from '../evento/eventosUtil';
 import { getElementosAlteracaoASeremAtualizados } from '../util/reducerUtil';
 import {
-  findRevisaoByElementoUuid,
+  caronasDosDispositivos,
+  findRevisaoExibidaByElementoUuid,
   findRevisaoDeExclusaoComElementoAnteriorApontandoPara,
   findUltimaRevisaoDoGrupo,
   getRevisoesElementoAssociadas,
   getOperacoesRevisao,
   getPosicaoDeOrigem,
   isMovimentacaoSemEfeito,
-  isRevisaoDeMovimentacao,
   isRevisaoPrincipal,
   OPERACAO_ALTERACAO_ROTULO,
   OPERACAO_ALTERADO,
+  rotuloDoTipoPorNumero,
+  tipoDoDescendenteDeslocado,
 } from '../util/revisaoUtil';
 import { buildPast } from '../util/stateReducerUtil';
 import { ajustarAtributosAgrupadorIncluidoPorUndoRedo, ajustarHierarquivoAgrupadorIncluidoPorUndoRedo, incluir } from '../util/undoRedoReducerUtil';
@@ -42,19 +47,11 @@ export const rejeitaRevisao = (state: any, action: any): State => {
   }
 };
 
-export const rejeitarRevisaoEmLote = (state: State, revisoes: Revisao[] = []): State => {
-  const tempStates: State[] = [];
-  revisoes.filter(isRevisaoPrincipal).forEach((revisao: Revisao) => {
-    const tempState = { ...state, past: [], present: [], future: [], ui: { ...state.ui, events: [] } };
-    tempStates.push(rejeitarRevisao(tempState, { revisao }, false));
-  });
-  const tempState = mergeEventosStatesAposAceitarOuRejeitarMultiplasRevisoes(state, tempStates, revisoes, 'rejeitar');
-  tempState.revisoes = state.revisoes?.filter(r => !isRevisaoPrincipal(r));
-  return tempState;
-};
+export const rejeitarRevisaoEmLote = (state: State, revisoes: Revisao[] = []): State =>
+  aplicarEmLote(state, revisoes, (tempState, revisao) => rejeitarRevisao(tempState, { revisao }, false), 'rejeitar');
 
 export const rejeitarRevisao = (state: any, action: any, descartarMovimentacoesSemEfeito = true): State => {
-  const revisao = (action.revisao || findRevisaoByElementoUuid(state.revisoes, action.elemento.uuid)) as RevisaoElemento;
+  const revisao = (action.revisao || findRevisaoExibidaByElementoUuid(state.revisoes, action.elemento.uuid)) as RevisaoElemento;
   const revisoesAssociadas = getRevisoesElementoAssociadas(state.revisoes, revisao);
   const idsRevisoesAssociadas = revisoesAssociadas.map(r => r.id);
 
@@ -65,24 +62,9 @@ export const rejeitarRevisao = (state: any, action: any, descartarMovimentacoesS
 
   const eventos: StateEvent[] = [{ stateType: StateType.RevisaoRejeitada, elementos }];
 
-  if (isRevisaoDeMovimentacao(revisao) || isRevisaoDeTransformacao(revisao)) {
-    // Elementos com revisão de movimentação também podem ter revisão de exclusão (desde que não seja o elemento principal)
-    // Nesse caso, a revisão de exclusão deve ser removida do state (não precisa ser rejeitada)
-    const uuid2Elementos = elementos.map(e => e.uuid2);
-    const outrasRevisoes = state.revisoes
-      .filter((r: Revisao) => !idsRevisoesAssociadas.includes(r.id))
-      .filter((r: Revisao) => uuid2Elementos.includes((r as RevisaoElemento).elementoAposRevisao.uuid2)) as RevisaoElemento[];
-    idsRevisoesAssociadas.push(...outrasRevisoes.map(r => r.id));
-
-    // Desfaz as ações feitas após a movimentação do dispositivo e que geraram revisões adicionais
-    processaRevisoes(state, outrasRevisoes.filter(isRevisaoPrincipal));
-
-    const elementosDeOutrasRevisoes = outrasRevisoes.map(r => {
-      r.elementoAposRevisao.revisao = JSON.parse(JSON.stringify(r));
-      return r.elementoAposRevisao as Elemento;
-    });
-
-    eventos.push({ stateType: StateType.RevisaoAdicionalRejeitada, elementos: elementosDeOutrasRevisoes });
+  // As revisões próprias dos descendentes continuam pendentes (#1117); só saem as caronas do dispositivo que deixa de existir.
+  if (!revisao.elementoAntesRevisao && revisao.stateType === StateType.ElementoIncluido) {
+    idsRevisoesAssociadas.push(...caronasDosDispositivos(state.revisoes, revisoesAssociadas).map(r => r.id));
   }
 
   const tempState = { ...state, past: [] };
@@ -208,9 +190,49 @@ const restauraTextoETitulo = (state: State, revisao: RevisaoElemento): StateEven
   return (tituloMudou || rotuloMudou) && !eventos.length ? buildEventoAtualizacaoElemento(dispositivo!).build() : eventos;
 };
 
+// Movimentação/transformação recusada: o dispositivo volta com o estado de antes e os descendentes vivos com o estado atual,
+// no tipo da carona (transformação); o uuid é o antigo da carona, ou um novo, para o editor não confundir com a linha que sai.
+const montaGrupoParaReincluir = (state: State, revisao: RevisaoElemento, raiz: Dispositivo): Elemento[] => {
+  const antes = revisao.elementoAntesRevisao as Elemento;
+  const caronaPorUuid = new Map(
+    getRevisoesElementoAssociadas(state.revisoes, revisao)
+      .slice(1)
+      .map(r => [r.elementoAposRevisao.uuid, r])
+  );
+  const novoUuid = new Map<number | undefined, number | undefined>([[raiz.uuid, antes.uuid]]);
+
+  const descendentes = getElementos(raiz, false, true)
+    .slice(1)
+    .map(atual => {
+      const carona = caronaPorUuid.get(atual.uuid);
+      const elemento = JSON.parse(JSON.stringify(atual)) as Elemento;
+      novoUuid.set(atual.uuid, carona?.elementoAntesRevisao?.uuid ?? Counter.next());
+      // Sem carona (incluído depois, ou exclusão recusada em documento reaberto), o tipo segue o deslocamento da raiz.
+      const tipoOriginal = carona?.elementoAntesRevisao?.tipo ?? tipoDoDescendenteDeslocado(atual.tipo, raiz.tipo, antes.tipo);
+      if (tipoOriginal && tipoOriginal !== atual.tipo) {
+        elemento.tipo = tipoOriginal;
+        elemento.rotulo = rotuloDoTipoPorNumero(tipoOriginal, elemento.hierarquia?.numero ?? elemento.numero) ?? carona?.elementoAntesRevisao?.rotulo ?? elemento.rotulo;
+      }
+      return elemento;
+    });
+
+  descendentes.forEach(e => {
+    e.uuid = novoUuid.get(e.uuid);
+    const pai = e.hierarquia?.pai;
+    if (pai) {
+      e.hierarquia!.pai = { ...pai, uuid: novoUuid.get(pai.uuid) ?? pai.uuid, uuidAlteracao: novoUuid.get(pai.uuidAlteracao) ?? pai.uuidAlteracao };
+    }
+  });
+
+  return [antes, ...descendentes];
+};
+
 const rejeitaInclusao = (state: State, revisao: RevisaoElemento): StateEvent[] => {
   const dispositivoASerRemovido = getDispositivoFromElemento(state.articulacao!, revisao.elementoAposRevisao)!;
   const dispositivoAnterior = getDispositivoAnteriorNaSequenciaDeLeitura(dispositivoASerRemovido, d => !isCaput(d));
+  // Lidos antes da remoção: depois dela os descendentes não estão mais na articulação.
+  const grupoParaReincluir = revisao.elementoAntesRevisao ? montaGrupoParaReincluir(state, revisao, dispositivoASerRemovido) : undefined;
+  const uuid2sDoGrupo = new Set(getDispositivoAndFilhosAsLista(dispositivoASerRemovido).map(d => d.uuid2));
 
   // Com elementoAntesRevisao é movimentação: o dispositivo é reincluído logo abaixo, então não há remissão a invalidar.
   const result =
@@ -218,13 +240,15 @@ const rejeitaInclusao = (state: State, revisao: RevisaoElemento): StateEvent[] =
 
   // Se existe elemento antes da revisão, então reinclui elemento (havia sido excluído por se tratar de uma movimentação)
   if (revisao.elementoAntesRevisao) {
-    result.push(...rejeitaExclusao(state, revisao));
+    result.push(...rejeitaExclusao(state, revisao, grupoParaReincluir));
   }
 
   const ultimaRevisaoDoGrupo = findUltimaRevisaoDoGrupo(state.revisoes, revisao);
   const rAux2 = findRevisaoDeExclusaoComElementoAnteriorApontandoPara(state.revisoes, ultimaRevisaoDoGrupo.elementoAposRevisao);
+  // Exclusão de subordinado do próprio dispositivo acompanha o pai (passo central de atualizaRevisao); só o vizinho excluído é reancorado.
+  const isExclusaoDeSubordinado = !!rAux2 && uuid2sDoGrupo.has(rAux2.elementoAposRevisao.hierarquia?.pai?.uuid2);
 
-  if (rAux2) {
+  if (rAux2 && !isExclusaoDeSubordinado) {
     const e = dispositivoAnterior ? createElemento(dispositivoAnterior) : undefined;
     rAux2.elementoAposRevisao.elementoAnteriorNaSequenciaDeLeitura = e ? JSON.parse(JSON.stringify(e)) : undefined;
     rAux2.elementoAntesRevisao!.elementoAnteriorNaSequenciaDeLeitura = e ? JSON.parse(JSON.stringify(e)) : undefined;
@@ -242,10 +266,10 @@ const atualizaPosicaoDeOrigem = (state: State, revisao: RevisaoElemento): void =
   }
 };
 
-const rejeitaExclusao = (state: State, revisao: RevisaoElemento): StateEvent[] => {
+const rejeitaExclusao = (state: State, revisao: RevisaoElemento, grupoParaReincluir?: Elemento[]): StateEvent[] => {
   atualizaPosicaoDeOrigem(state, revisao);
   const revisoesAssociadas = getRevisoesElementoAssociadas(state.revisoes, revisao);
-  const evento: StateEvent = { stateType: StateType.ElementoRemovido, elementos: revisoesAssociadas.map(r => r.elementoAntesRevisao as Elemento) };
+  const evento: StateEvent = { stateType: StateType.ElementoRemovido, elementos: grupoParaReincluir ?? revisoesAssociadas.map(r => r.elementoAntesRevisao as Elemento) };
   const eventoAux: StateEvent = { stateType: StateType.ElementoIncluido, elementos: [] };
 
   const result: StateEvent[] = [];

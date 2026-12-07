@@ -36,10 +36,54 @@ export const findRevisaoById = (revisoes: Revisao[] = [], idRevisao: string): Re
   return revisoes?.find(r => r.id === idRevisao);
 };
 
+// Qualquer revisão (a última) do uuid; no código, prefira a variante própria, de carona ou exibida, porque um dispositivo pode ter mais de uma.
 export const findRevisaoByElementoUuid = (revisoes: Revisao[] = [], uuid = 0): RevisaoElemento | undefined => {
   return getRevisoesElemento(revisoes)
     .filter(r => r.elementoAposRevisao.uuid === uuid)
     .slice(-1)[0];
+};
+
+// Revisão própria: a principal do dispositivo, que o usuário vê, aceita e recusa (no máximo uma por dispositivo).
+export const findRevisaoPropriaByElementoUuid = (revisoes: Revisao[] = [], uuid = 0): RevisaoElemento | undefined =>
+  getRevisoesElemento(revisoes)
+    .filter(r => r.elementoAposRevisao.uuid === uuid && isRevisaoPrincipal(r))
+    .slice(-1)[0];
+
+export const findRevisaoPropriaByElementoUuid2 = (revisoes: Revisao[] = [], uuid2 = ''): RevisaoElemento | undefined =>
+  getRevisoesElemento(revisoes)
+    .filter(r => r.elementoAposRevisao.uuid2 === uuid2 && isRevisaoPrincipal(r))
+    .slice(-1)[0];
+
+// Revisões subordinadas do dispositivo: caronas de movimentação/transformação ou membros de grupo de inclusão/exclusão.
+export const findRevisoesSubordinadasByElementoUuid = (revisoes: Revisao[] = [], uuid = 0): RevisaoElemento[] =>
+  getRevisoesElemento(revisoes).filter(r => r.elementoAposRevisao.uuid === uuid && !isRevisaoPrincipal(r));
+
+// Carona: subordinada de um grupo de movimentação ou transformação; só serve para a recusa da principal do grupo.
+export const isRevisaoDeCarona = (revisoes: Revisao[] = [], revisao: RevisaoElemento): boolean => {
+  if (isRevisaoPrincipal(revisao)) {
+    return false;
+  }
+  const principal = findRevisaoById(revisoes, revisao.idRevisaoElementoPrincipal!);
+  return !!principal && (isRevisaoDeMovimentacao(principal) || isRevisaoDeTransformacao(principal));
+};
+
+export const findRevisoesDeCaronaByElementoUuid = (revisoes: Revisao[] = [], uuid = 0): RevisaoElemento[] =>
+  findRevisoesSubordinadasByElementoUuid(revisoes, uuid).filter(r => isRevisaoDeCarona(revisoes, r));
+
+// Revisão exibida no elemento: a própria; sem ela, a última subordinada (com caronas aninhadas, todas descrevem movimentação/transformação).
+export const findRevisaoExibidaByElementoUuid = (revisoes: Revisao[] = [], uuid = 0): RevisaoElemento | undefined =>
+  findRevisaoPropriaByElementoUuid(revisoes, uuid) ?? findRevisoesSubordinadasByElementoUuid(revisoes, uuid).slice(-1)[0];
+
+// Caronas dos dispositivos das revisões informadas, pelo uuid2 (o excluído reposicionado tem uuid novo, a carona não).
+export const caronasDosDispositivos = (revisoes: Revisao[] = [], de: RevisaoElemento[]): RevisaoElemento[] => {
+  const uuid2s = new Set(de.map(r => r.elementoAposRevisao.uuid2).filter(Boolean));
+  return getRevisoesElemento(revisoes).filter(r => uuid2s.has(r.elementoAposRevisao.uuid2) && isRevisaoDeCarona(revisoes, r));
+};
+
+// Revisão que recebe uma nova ação do usuário no dispositivo: a própria, ou a de grupo de inclusão/exclusão; carona nunca acumula.
+export const findRevisaoQueAcumulaByElementoUuid = (revisoes: Revisao[] = [], uuid = 0): RevisaoElemento | undefined => {
+  const exibida = findRevisaoExibidaByElementoUuid(revisoes, uuid);
+  return exibida && !isRevisaoDeCarona(revisoes, exibida) ? exibida : undefined;
 };
 
 export const findRevisaoByElementoUuidAndStateType = (revisoes: Revisao[] = [], uuid = 0, stateType: StateType): RevisaoElemento | undefined => {
@@ -90,8 +134,8 @@ export const identificarRevisaoElementoPai = (state: State, revisoes: Revisao[])
     if (isRevisaoElemento(r)) {
       const rAux = r as RevisaoElemento;
       const uuidPai = rAux.stateType === StateType.ElementoIncluido ? getUuidPaiElementoRevisado(state, rAux) : getUuidPaiEfetivoDoElemento(rAux.elementoAntesRevisao);
-      const rPai = uuidPai ? findRevisaoByElementoUuid(rAux.actionType === ADICIONAR_ELEMENTO ? state.revisoes : revisoes, uuidPai) : undefined;
-      if (rPai && isRevisaoMesmoStateType(rAux, rPai)) {
+      const rPai = uuidPai ? findRevisaoExibidaByElementoUuid(rAux.actionType === ADICIONAR_ELEMENTO ? state.revisoes : revisoes, uuidPai) : undefined;
+      if (rPai && isRevisaoMesmoStateType(rAux, rPai) && !isInclusaoEmGrupoDeMovimentacao(state, rAux, rPai)) {
         rAux.idRevisaoElementoPai = rPai.id;
         rAux.idRevisaoElementoPrincipal = findRevisaoElementoPrincipal(state, revisoes!, rPai)?.id;
       }
@@ -102,9 +146,18 @@ export const identificarRevisaoElementoPai = (state: State, revisoes: Revisao[])
   return result;
 };
 
+// Dispositivo incluído dentro de movido/transformado tem revisão própria: o grupo da movimentação só reúne o que foi movido junto.
+const isInclusaoEmGrupoDeMovimentacao = (state: State, revisao: RevisaoElemento, rPai: RevisaoElemento): boolean =>
+  !revisao.elementoAntesRevisao && (isRevisaoDeMovimentacao(rPai) || isRevisaoDeTransformacao(rPai) || isRevisaoDeCarona(state.revisoes, rPai));
+
 export const findRevisaoElementoPrincipal = (state: State, revisoes: Revisao[], rPai: RevisaoElemento): RevisaoElemento | undefined => {
+  // A subordinada já sabe a principal do grupo, que pode estar fora das revisões novas da ação (grupo aninhado).
+  const principalConhecida = rPai.idRevisaoElementoPrincipal ? findRevisaoById([...revisoes, ...(state.revisoes ?? [])], rPai.idRevisaoElementoPrincipal) : undefined;
+  if (principalConhecida) {
+    return principalConhecida as RevisaoElemento;
+  }
   const uuid = rPai.stateType === StateType.ElementoIncluido ? getUuidPaiElementoRevisado(state, rPai) : getUuidPaiEfetivoDoElemento(rPai.elementoAntesRevisao);
-  const rAux = rPai && findRevisaoByElementoUuid(revisoes, uuid);
+  const rAux = rPai && findRevisaoExibidaByElementoUuid(revisoes, uuid);
   return rAux ? findRevisaoElementoPrincipal(state, revisoes, rAux) : rPai;
 };
 
@@ -147,6 +200,24 @@ const mapperStateTypeToDescricao = {
   [StateType.ElementoRemovido]: (): string => 'Dispositivo removido',
   [StateType.ElementoModificado]: (revisao: RevisaoElemento): string => buildDescricaoRevisaoDeModificacao(revisao),
   // [StateType.ElementoMovido]: (): string => 'Dispositivo movido',
+};
+
+// Nível de um dispositivo como pai de inciso/alínea/item; o deslocamento do pai transformado é o dos descendentes (TAB/SHIFT_TAB).
+const NIVEL_COMO_PAI: Record<string, number> = { Artigo: 0, Caput: 0, Paragrafo: 0, Inciso: 1, Alinea: 2, Item: 3 };
+const TIPO_DO_NIVEL = ['', 'Inciso', 'Alinea', 'Item'];
+
+export const nivelComoPai = (tipo: string | undefined): number | undefined => NIVEL_COMO_PAI[tipo ?? ''];
+
+export const tipoDeslocado = (tipo: string | undefined, deslocamento: number): string | undefined => {
+  const nivel = nivelComoPai(tipo);
+  return deslocamento && nivel ? TIPO_DO_NIVEL[nivel + deslocamento] ?? tipo : tipo;
+};
+
+// Tipo do descendente quando o ancestral passa de `tipoDe` a `tipoPara`; ancestral fora da escala não desloca.
+export const tipoDoDescendenteDeslocado = (tipo: string | undefined, tipoDe: string | undefined, tipoPara: string | undefined): string | undefined => {
+  const de = nivelComoPai(tipoDe);
+  const para = nivelComoPai(tipoPara);
+  return de === undefined || para === undefined ? tipo : tipoDeslocado(tipo, para - de);
 };
 
 // A numeração (arábica) é a mesma em qualquer tipo; só o formato do rótulo muda.
@@ -274,11 +345,16 @@ export const getRevisoesElementoAssociadas = (revisoes: Revisao[] = [], revisao:
   return [revisao, ...getRevisoesElemento(revisoes).filter(r => r.idRevisaoElementoPrincipal === revisao.id)];
 };
 
+// Com o estado, só os dispositivos vivos: a carona de um subordinado excluído não tem linha própria (a linha é da exclusão pendente).
 export const getElementosFromRevisoes = (revisoes: Revisao[] = [], state?: State): Elemento[] => {
-  return revisoes.filter(isRevisaoElemento).map(r => {
-    const e = (r as RevisaoElemento).elementoAposRevisao! as Elemento;
-    return state ? createElemento(getDispositivoFromElemento(state.articulacao!, e)!) : e;
-  });
+  const revisoesElemento = revisoes.filter(isRevisaoElemento).map(r => r as RevisaoElemento);
+  if (!state) {
+    return revisoesElemento.map(r => r.elementoAposRevisao as Elemento);
+  }
+  return revisoesElemento
+    .map(r => getDispositivoFromElemento(state.articulacao!, r.elementoAposRevisao))
+    .filter((d): d is Dispositivo => !!d)
+    .map(d => createElemento(d));
 };
 
 export const getRevisoesFromElementos = (elementos: Elemento[] = []): RevisaoElemento[] => elementos!.map(e => e.revisao! as RevisaoElemento);
@@ -287,25 +363,16 @@ export const isRevisaoElemento = (revisao: Revisao): boolean => 'elementoAposRev
 
 export const isRevisaoJustificativa = (revisao: Revisao): boolean => !isRevisaoElemento(revisao);
 
-export const existeFilhoExcluidoDuranteRevisao = (state: State, dispositivo: Dispositivo): boolean => {
-  if (!state.revisoes?.length) {
-    return false;
-  }
-  const uuids = getDispositivoAndFilhosAsLista(dispositivo).map(d => d.uuid);
-  return state.revisoes
-    .filter(r => isRevisaoElemento(r) && isRevisaoDeExclusao(r as RevisaoElemento))
-    .map(r => r as RevisaoElemento)
-    .some(r => uuids.includes(r.elementoAntesRevisao?.uuid) || uuids.includes(r.elementoAntesRevisao?.hierarquia?.pai?.uuid));
-};
-
 export const existeFilhoExcluidoOuAlteradoDuranteRevisao = (state: State, dispositivo: Dispositivo): boolean => {
   if (!state.revisoes?.length) {
     return false;
   }
   const uuids = getDispositivoAndFilhosAsLista(dispositivo).map(d => d.uuid);
+  // A carona só acompanha a movimentação/transformação do pai: não é subordinado removido nem alterado (a transformação mantém o uuid).
   return state.revisoes
     .filter(isRevisaoElemento)
     .map(r => r as RevisaoElemento)
+    .filter(r => !isRevisaoDeCarona(state.revisoes, r))
     .some(r => uuids.includes(r.elementoAntesRevisao?.uuid) || uuids.includes(getUuidPaiEfetivoDoElemento(r.elementoAntesRevisao)));
 };
 
@@ -581,9 +648,36 @@ export const associarRevisoesAosElementosDosEventos = (state: State): void => {
 
 export const associarRevisoesAosElementos = (revisoes: Revisao[] = [], elementos: Elemento[] = []): void => {
   elementos.filter(Boolean).forEach(e => {
-    const r = findRevisaoByElementoUuid(revisoes, e.uuid);
+    const r = findRevisaoExibidaByElementoUuid(revisoes, e.uuid);
     e.revisao = r ? JSON.parse(JSON.stringify(r)) : undefined;
   });
+};
+
+/**
+ * Aceitar/recusar todas: uma revisão principal por vez, do dispositivo mais interno para o mais externo, cada uma vendo só as
+ * revisões ainda pendentes; assim a recusa de um movido/transformado considera os subordinados no estado final (#1117).
+ */
+export const aplicarEmLote = (state: State, revisoes: Revisao[], aplicar: (tempState: State, revisao: RevisaoElemento) => State, operacao: 'aceitar' | 'rejeitar'): State => {
+  const tempStates: State[] = [];
+  let pendentes = state.revisoes ?? [];
+  const principais = getRevisoesElemento(revisoes)
+    .filter(isRevisaoPrincipal)
+    .sort((a, b) => (b.elementoAposRevisao.nivel ?? 0) - (a.elementoAposRevisao.nivel ?? 0));
+
+  principais.forEach(revisao => {
+    if (!pendentes.some(r => r.id === revisao.id)) {
+      return;
+    }
+    const tempState = { ...state, revisoes: pendentes, past: [], present: [], future: [], ui: { ...state.ui!, events: [] } };
+    const resultado = aplicar(tempState, revisao);
+    tempStates.push(resultado);
+    pendentes = resultado.revisoes ?? [];
+  });
+
+  const merged = mergeEventosStatesAposAceitarOuRejeitarMultiplasRevisoes(state, tempStates, revisoes, operacao);
+  // Nenhuma subordinada fica sem a principal (antes elas sobravam e engoliam as edições seguintes do dispositivo).
+  merged.revisoes = pendentes.filter(r => !isRevisaoElemento(r) || isRevisaoPrincipal(r) || pendentes.some(p => p.id === (r as RevisaoElemento).idRevisaoElementoPrincipal));
+  return merged;
 };
 
 export const mergeEventosStatesAposAceitarOuRejeitarMultiplasRevisoes = (state: State, tempStates: State[], revisoes: Revisao[], operacao: 'aceitar' | 'rejeitar'): State => {

@@ -8,7 +8,8 @@ import { State, StateEvent, StateType } from '../../state';
 import { findPaginaByUuidDispositivo, getElementosDaArticulacaoEElementosExcluidosEmModoDeRevisao, hasMultiplasPaginas } from '../util/paginacaoUtil';
 import {
   excluidoImediatamenteAntes,
-  findRevisaoByElementoUuid,
+  findRevisaoExibidaByElementoUuid,
+  findRevisaoPropriaByElementoUuid,
   findRevisaoElementoPrincipal,
   isRevisaoDeExclusao,
   isRevisaoElemento,
@@ -114,7 +115,7 @@ const montaSequenciaDeLeitura = (state: State): ItemDeLeitura[] => {
   };
 
   dispositivos.forEach(d => {
-    sequencia.push({ dispositivo: d, alterado: !isArticulacao(d) && !!findRevisaoByElementoUuid(principais, d.uuid!) });
+    sequencia.push({ dispositivo: d, alterado: !isArticulacao(d) && !!findRevisaoPropriaByElementoUuid(principais, d.uuid!) });
     incluiAncoradas(`d${d.uuid}`);
   });
   // Exclusão sem âncora conhecida vai para o fim, para continuar alcançável.
@@ -128,7 +129,7 @@ const posicaoNaSequencia = (sequencia: ItemDeLeitura[], state: State, atual: Ele
   if (doTexto >= 0) {
     return doTexto;
   }
-  const revisao = findRevisaoByElementoUuid(state.revisoes, atual?.uuid);
+  const revisao = findRevisaoExibidaByElementoUuid(state.revisoes, atual?.uuid);
   if (!revisao || !isRevisaoDeExclusao(revisao)) {
     return -1;
   }

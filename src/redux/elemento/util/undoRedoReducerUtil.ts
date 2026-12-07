@@ -89,6 +89,7 @@ export const redodDispositivoExcluido = (articulacao: Articulacao, elemento: Ele
   novo.uuid2 = elemento.uuid2;
   novo.id = elemento.lexmlId;
   novo!.texto = elemento?.conteudo?.texto ?? '';
+  novo.tituloDispositivo = elemento.tituloDispositivo;
   novo!.numero = elemento?.hierarquia?.numero;
   novo.rotulo = elemento?.rotulo;
   novo.mensagens = elemento?.mensagens;

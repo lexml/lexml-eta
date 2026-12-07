@@ -1,5 +1,5 @@
 import { createElementoValidado } from './../../../model/elemento/elementoUtil';
-import { findRevisaoByElementoUuid, isRevisaoDeExclusao } from './../util/revisaoUtil';
+import { findRevisaoExibidaByElementoUuid, isRevisaoDeExclusao } from './../util/revisaoUtil';
 import {
   hasFilhos,
   getAgrupadorAntes,
@@ -398,7 +398,7 @@ export const unificarEvento = (state: State, eventos: StateEvent[], stateType: S
       .forEach(ev => {
         ev.elementos?.forEach(e => {
           const r = [StateType.ElementoIncluido, StateType.ElementoMarcado, StateType.SituacaoElementoModificada, StateType.ElementoRenumerado].includes(stateType)
-            ? findRevisaoByElementoUuid(state.revisoes, e.uuid!)
+            ? findRevisaoExibidaByElementoUuid(state.revisoes, e.uuid!)
             : undefined;
           if (r && isRevisaoDeExclusao(r)) {
             elementos.push(e);

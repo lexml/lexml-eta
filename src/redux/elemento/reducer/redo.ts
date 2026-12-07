@@ -13,8 +13,7 @@ import { buildPast } from '../util/stateReducerUtil';
 import { incluir, processaRenumerados, processarModificados, processaSituacoesAlteradas, processaValidados, remover } from '../util/undoRedoReducerUtil';
 import { agrupaElemento } from './agrupaElemento';
 import { construirEventosRemissaoParaRemocao, removeElemento } from './removeElemento';
-import { Elemento } from '../../../model/elemento/elemento';
-import { Revisao } from '../../../model/revisao/revisao';
+import { Revisao, RevisaoElemento } from '../../../model/revisao/revisao';
 import { findRevisoesByElementoUuid } from '../util/revisaoUtil';
 
 export const redo = (state: any): State => {
@@ -68,13 +67,7 @@ export const redo = (state: any): State => {
 
     const eventosRevisao = getEventosDeRevisao(eventos);
     if (eventosRevisao.length) {
-      const idsRevisoesAssociadas = eventosRevisao
-        .map((se: StateEvent) => se.elementos || [])
-        .flat()
-        .map((e: Elemento) => findRevisoesByElementoUuid(retorno.revisoes, e.uuid))
-        .flat()
-        .map(r => r.id)
-        .filter(Boolean);
+      const idsRevisoesAssociadas = idsDasRevisoesDosEventos(eventosRevisao, retorno.revisoes);
 
       retorno.revisoes = state.revisoes?.filter((r: Revisao) => !idsRevisoesAssociadas.includes(r.id));
     }
@@ -126,13 +119,7 @@ export const redo = (state: any): State => {
 
   const eventosRevisao = getEventosDeRevisao(eventos);
   if (eventosRevisao.length) {
-    const idsRevisoesAssociadas = eventosRevisao
-      .map((se: StateEvent) => se.elementos || [])
-      .flat()
-      .map((e: Elemento) => findRevisoesByElementoUuid(retorno.revisoes, e.uuid))
-      .flat()
-      .map(r => r.id)
-      .filter(Boolean);
+    const idsRevisoesAssociadas = idsDasRevisoesDosEventos(eventosRevisao, retorno.revisoes);
 
     retorno.revisoes = state.revisoes?.filter((r: Revisao) => !idsRevisoesAssociadas.includes(r.id));
   }
@@ -143,6 +130,16 @@ export const redo = (state: any): State => {
 
   return retorno;
 };
+
+// Pelo id da revisão de cada elemento do evento: o dispositivo pode ter outras revisões (a própria e as caronas) que não foram tratadas (#1117).
+// Revisão recriada pelo refazer de outra ação tem outro id: nesse caso vale a do mesmo dispositivo.
+const idsDasRevisoesDosEventos = (eventosRevisao: StateEvent[], revisoes: Revisao[] = []): string[] =>
+  eventosRevisao
+    .flatMap(se => se.elementos ?? [])
+    .flatMap(e => {
+      const id = (e.revisao as RevisaoElemento | undefined)?.id;
+      return id && revisoes.some(r => r.id === id) ? [id] : findRevisoesByElementoUuid(revisoes, e.uuid).map(r => r.id);
+    });
 
 const getEventosDeRevisao = (eventos: StateEvent[]): StateEvent[] => {
   return eventos.filter((se: StateEvent) => [StateType.RevisaoAceita, StateType.RevisaoRejeitada, StateType.RevisaoAdicionalRejeitada].includes(se.stateType));

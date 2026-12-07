@@ -10,18 +10,15 @@ import { formatDateTime } from '../../../util/date-util';
 import { State, StateEvent, StateType } from '../../state';
 import { getDispositivoFromElemento } from '../../../model/elemento/elementoUtil';
 import {
-  // findRevisaoByElementoUuid2,
-  findRevisaoByElementoUuid,
-  isRevisaoDeTransformacao,
+  findRevisaoExibidaByElementoUuid,
+  findRevisaoPropriaByElementoUuid,
+  findRevisaoQueAcumulaByElementoUuid,
+  findRevisoesSubordinadasByElementoUuid,
   identificarRevisaoElementoPai,
-  existeRevisaoParaElementos,
   buildDescricaoRevisaoDeModificacao,
   removeAtributosDoElemento,
   atualizaReferenciaElementoAnteriorSeNecessario,
   isRevisaoPrincipal,
-  isRevisaoDeMovimentacao,
-  findRevisoesByElementoUuid2,
-  findRevisoesByElementoLexmlId,
   isRevisaoDeModificacao,
   associarRevisoesAosElementosDosEventos,
   anexarOperacaoRevisao,
@@ -56,6 +53,7 @@ import { VALIDAR_ARTICULACAO } from '../../../model/lexml/acao/validarArticulaca
 import { getEvento } from '../evento/eventosUtil';
 import { TEXTO_OMISSIS } from '../../../model/lexml/conteudo/textoOmissis';
 import { SELECIONAR_PAGINA_ARTICULACAO } from '../../../model/lexml/acao/selecionarPaginaArticulacaoAction';
+import { descartarCaronasDeDispositivosAusentes, reapontarRevisoesDeDispositivosVivos, reposicionarLinhasExcluidas } from '../util/reapontamentoRevisaoUtil';
 
 export const atualizaRevisao = (state: State, actionType: any): State => {
   const numElementos = state.ui?.events.map(se => se.elementos).flat().length;
@@ -94,12 +92,20 @@ export const atualizaRevisao = (state: State, actionType: any): State => {
   }
   revisoes = identificarRevisaoElementoPai(state, revisoes);
 
+  // Ponto único: toda ação (inclusive desfazer, refazer e recusar) passa por aqui antes de recalcular ids e posições.
+  reapontarRevisoesDeDispositivosVivos(state);
+  // O excluído que acompanha o pai mantém a posição dentro dele: o grupo é reincluído na mesma ordem.
+  const { eventos: eventosDasLinhasExcluidas, reposicionadas } = reposicionarLinhasExcluidas(state);
+
   if (existeEventoDeInclusaoOuExclusao(state)) {
     atualizarLexmlIdEmElementosDeRevisoes(state);
-    atualizarPosicaoDeElementosEmRevisoes(state);
+    atualizarPosicaoDeElementosEmRevisoes(state, reposicionadas);
   }
 
   state.revisoes!.push(...revisoes);
+
+  eventosDasLinhasExcluidas.length && (state.ui = { ...state.ui!, events: [...state.ui!.events, ...eventosDasLinhasExcluidas] });
+  descartarCaronasDeDispositivosAusentes(state);
 
   if ([RENUMERAR_ELEMENTO, UNDO, REDO].includes(actionType)) {
     atualizarLexmlIdAposRenumeracao(state);
@@ -137,10 +143,12 @@ const processaEventosDeModificacao = (state: State, actionType: any): Revisao[] 
   const revisoesParaRemover: Revisao[] = [];
 
   getElementosFromEventos(eventos).forEach(e => {
-    const revisao = findRevisaoByElementoUuid(state.revisoes, e.uuid);
-    if (revisao && uuidsSoMarcacao.has(e.uuid)) {
+    // A carona só guarda a movimentação do pai: a alteração do dispositivo vira revisão própria.
+    const revisao = findRevisaoQueAcumulaByElementoUuid(state.revisoes, e.uuid);
+    const exibida = findRevisaoExibidaByElementoUuid(state.revisoes, e.uuid);
+    if (exibida && uuidsSoMarcacao.has(e.uuid)) {
       // Mantém operações, descrição, usuário e data: o usuário não alterou o texto.
-      revisao.elementoAposRevisao = JSON.parse(JSON.stringify(e));
+      exibida.elementoAposRevisao = JSON.parse(JSON.stringify(e));
     } else if (revisao) {
       if (isRevisaoDeModificacao(revisao) && revisaoDeElementoComMesmoUuid2RotuloEConteudo(revisao, e)) {
         revisoesParaRemover.push(revisao);
@@ -232,55 +240,98 @@ const processaEventosDeMoverOuTransformar = (state: State, actionType: any): Rev
     return revInclusao;
   };
 
-  if (existeRevisaoParaElementos(state.revisoes, removidos)) {
-    removidos.forEach((e, index) => {
-      const revisao = findRevisaoByElementoUuid(state.revisoes, e.uuid)!;
-      // A revisão pode não existir se houver dispositivo removido após a movimentação em modo de revisão
-      // Exemplo: moveu inciso com alíneas, removeu alínea e depois moveu novamente o inciso
-      if (!revisao) {
-        result.push(montarNovaRevisao(e, incluidos[index]));
-      } else if (isRevisaoDeTransformacao(revisao) && revisaoDeElementoComMesmoLexmlIdRotuloEConteudo(revisao, incluidos[index])) {
-        revisoesParaRemover.push(...findRevisoesByElementoLexmlId(state.revisoes, e.lexmlId));
-      } else if (revisaoDeElementoComMesmoUuid2RotuloEConteudo(revisao, incluidos[index]) && revisao.elementoAntesRevisao!.uuid !== e.uuid) {
-        revisoesParaRemover.push(...findRevisoesByElementoUuid2(state.revisoes, incluidos[index].uuid2));
-      } else {
-        state.revisoes = state.revisoes?.filter(r => r.id !== revisao.id);
+  // O primeiro removido é o dispositivo movido/transformado (a raiz da ação); os demais são descendentes que o acompanham.
+  let revisaoDaRaiz: RevisaoElemento | undefined;
 
-        // result.push(montarNovaRevisao(revisao.elementoAntesRevisao! as Elemento, incluidos[index]));
+  removidos.forEach((e, index) => {
+    const incluido = incluidos[index];
+    acompanharNovaIdentidade(state, e, incluido, index === 0);
 
-        // Revisão de dispositivo adicionado (sem antes) já cobre a movimentação; as demais acumulam a operação desta ação.
-        const operacao = revisao.elementoAntesRevisao ? getOperacaoDeMovimentacaoOuTransformacao(state, e, incluidos[index]) : undefined;
+    if (index === 0) {
+      revisaoDaRaiz = processaRaizMovidaOuTransformada(state, actionType, e, incluido, montarNovaRevisao, result, revisoesParaRemover);
+      return;
+    }
 
-        revisao.stateType = StateType.ElementoIncluido;
-        revisao.actionType = actionType;
-        revisao.dataHora = formatDateTime(new Date());
-        revisao.elementoAposRevisao = JSON.parse(JSON.stringify(incluidos[index]));
-        removeAtributosDoElemento(revisao.elementoAposRevisao);
-        revisao.usuario = state.usuario!;
-
-        if (operacao) {
-          revisao.origemAntesDeUuid2 = revisao.origemAntesDeUuid2 ?? getReferenciaDeOrigem(state.articulacao!, e, incluidos[index]);
-          revisao.revisao = anexarOperacaoRevisao(getOperacoesDaRevisao(state, revisao), operacao.nome, operacao.argumento);
-          reconciliarOperacoesRevisao(state, revisao);
-          if (revisao.revisao === '') {
-            revisoesParaRemover.push(...getRevisoesElementoAssociadas(state.revisoes, revisao));
-            return;
-          }
-        }
-
-        revisao.idRevisaoElementoPai = revisoesParaRemover.find(r => r.id === revisao.idRevisaoElementoPai) ? undefined : revisao.idRevisaoElementoPai;
-        revisao.idRevisaoElementoPrincipal = revisoesParaRemover.find(r => r.id === revisao.idRevisaoElementoPrincipal) ? undefined : revisao.idRevisaoElementoPrincipal;
-
-        result.push(revisao);
-      }
-    });
-  } else {
-    removidos.forEach((e, index) => result.push(montarNovaRevisao(e, incluidos[index])));
-  }
+    // Grupo descartado (a raiz voltou ao original) não ganha caronas; a revisão própria do descendente nunca é absorvida.
+    const jaTemCaronaDoGrupo =
+      !!revisaoDaRaiz && findRevisoesSubordinadasByElementoUuid(state.revisoes, incluido.uuid).some(r => r.idRevisaoElementoPrincipal === revisaoDaRaiz!.id);
+    if (revisaoDaRaiz && !jaTemCaronaDoGrupo) {
+      const carona = montarNovaRevisao(e, incluido);
+      carona.idRevisaoElementoPai = revisaoDaRaiz.id;
+      carona.idRevisaoElementoPrincipal = revisaoDaRaiz.id;
+      result.push(carona);
+    }
+  });
 
   state.revisoes = state.revisoes?.filter(r => !revisoesParaRemover.includes(r));
 
   return result;
+};
+
+// A movimentação troca o uuid de todo o grupo: as revisões já existentes do dispositivo passam a apontar para o novo.
+// Todas as subordinadas (a principal do grupo pode estar fora do estado durante o processamento da raiz).
+const acompanharNovaIdentidade = (state: State, removido: Elemento, incluido: Elemento, isRaiz: boolean): void => {
+  const apos = (): Partial<Elemento> => {
+    const e = JSON.parse(JSON.stringify(incluido));
+    removeAtributosDoElemento(e);
+    return e;
+  };
+  findRevisoesSubordinadasByElementoUuid(state.revisoes, removido.uuid).forEach(r => (r.elementoAposRevisao = apos()));
+  if (isRaiz) {
+    return;
+  }
+  const propria = findRevisaoPropriaByElementoUuid(state.revisoes, removido.uuid);
+  if (propria && !isRevisaoDeExclusao(propria)) {
+    propria.elementoAposRevisao = apos();
+    if (isRevisaoDeModificacao(propria) && propria.elementoAntesRevisao) {
+      // A recusa da alteração localiza o dispositivo pelo estado anterior.
+      propria.elementoAntesRevisao.uuid = incluido.uuid;
+      propria.elementoAntesRevisao.uuid2 = incluido.uuid2;
+    }
+  }
+};
+
+// A revisão própria da raiz acumula a operação desta ação; sem ela, nasce uma. Voltar ao original esvazia as operações e descarta o grupo.
+const processaRaizMovidaOuTransformada = (
+  state: State,
+  actionType: any,
+  e: Elemento,
+  incluido: Elemento,
+  montarNovaRevisao: (eAntesRevisao: Elemento, eAposRevisao: Elemento) => RevisaoElemento,
+  result: Revisao[],
+  revisoesParaRemover: Revisao[]
+): RevisaoElemento | undefined => {
+  const revisao = findRevisaoPropriaByElementoUuid(state.revisoes, e.uuid);
+  if (!revisao) {
+    const nova = montarNovaRevisao(e, incluido);
+    result.push(nova);
+    return nova;
+  }
+
+  state.revisoes = state.revisoes?.filter(r => r.id !== revisao.id);
+
+  // Revisão de dispositivo adicionado (sem antes) já cobre a movimentação; as demais acumulam a operação desta ação.
+  const operacao = revisao.elementoAntesRevisao ? getOperacaoDeMovimentacaoOuTransformacao(state, e, incluido) : undefined;
+
+  revisao.stateType = StateType.ElementoIncluido;
+  revisao.actionType = actionType;
+  revisao.dataHora = formatDateTime(new Date());
+  revisao.elementoAposRevisao = JSON.parse(JSON.stringify(incluido));
+  removeAtributosDoElemento(revisao.elementoAposRevisao);
+  revisao.usuario = state.usuario!;
+
+  if (operacao) {
+    revisao.origemAntesDeUuid2 = revisao.origemAntesDeUuid2 ?? getReferenciaDeOrigem(state.articulacao!, e, incluido);
+    revisao.revisao = anexarOperacaoRevisao(getOperacoesDaRevisao(state, revisao), operacao.nome, operacao.argumento);
+    reconciliarOperacoesRevisao(state, revisao);
+    if (revisao.revisao === '') {
+      revisoesParaRemover.push(...getRevisoesElementoAssociadas(state.revisoes, revisao));
+      return undefined;
+    }
+  }
+
+  result.push(revisao);
+  return revisao;
 };
 
 const comOperacao = (revisao: RevisaoElemento, operacao: string): RevisaoElemento => {
@@ -301,7 +352,7 @@ const processaEventosDeInclusao = (state: State, actionType: any): Revisao[] => 
   const uuidsElementosIncluidos = elementosIncluidos.map(e => e.uuid);
 
   getElementosFromEventos(eventos).forEach(e => {
-    const revisao = findRevisaoByElementoUuid(state.revisoes, e.uuid);
+    const revisao = findRevisaoQueAcumulaByElementoUuid(state.revisoes, e.uuid);
     if (revisao) {
       revisoesParaRemover.push(revisao);
     } else {
@@ -328,8 +379,9 @@ const processaEventosDeRemocao = (state: State, actionType: any): Revisao[] => {
   const uuidsElementosRemovidos = elementosRemovidos.map(e => e.uuid);
 
   elementosRemovidos.forEach(e => {
-    const revisao = findRevisaoByElementoUuid(state.revisoes, e.uuid);
-    if (revisao && (isRevisaoPrincipal(revisao) || !isRevisaoDeMovimentacao(revisao))) {
+    // A carona fica: a recusa da movimentação do pai precisa do lugar e do tipo originais do excluído.
+    const revisao = findRevisaoQueAcumulaByElementoUuid(state.revisoes, e.uuid);
+    if (revisao) {
       revisoesParaRemover.push(revisao);
     } else {
       if (!uuidsElementosRemovidos.includes(getUuidPaiEfetivoDoElemento(e))) {
@@ -363,10 +415,6 @@ const removeDuplicidades = (elementos: Elemento[]): Elemento[] => {
     }
   });
   return result;
-};
-
-const revisaoDeElementoComMesmoLexmlIdRotuloEConteudo = (r: RevisaoElemento, e: Elemento): boolean => {
-  return r.elementoAntesRevisao?.lexmlId === e.lexmlId && r.elementoAntesRevisao?.rotulo === e.rotulo && r.elementoAntesRevisao?.conteudo?.texto === e.conteudo?.texto;
 };
 
 const revisaoDeElementoComMesmoUuid2RotuloEConteudo = (r: RevisaoElemento, e: Elemento): boolean => {
@@ -455,9 +503,9 @@ const atualizarLexmlIdEmElementosDeRevisoes = (state: State): void => {
 };
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-const atualizarPosicaoDeElementosEmRevisoes = (state: State): void => {
+const atualizarPosicaoDeElementosEmRevisoes = (state: State, reposicionadas: Set<RevisaoElemento> = new Set()): void => {
   const exclusoes = getRevisoesElemento(state.revisoes || []).filter(isRevisaoDeExclusao);
-  const revisoes = exclusoes.filter(isRevisaoPrincipal);
+  const revisoes = exclusoes.filter(r => isRevisaoPrincipal(r) && !reposicionadas.has(r));
   const isRejeicao = !!state.ui?.events.some(ev => ev.stateType === StateType.RevisaoRejeitada);
   atualizarPosicaoDeElementosEmRevisoesByEvento(revisoes, getEvento(state.ui!.events, StateType.ElementoIncluido), isRejeicao, exclusoes);
   atualizarPosicaoDeElementosEmRevisoesByEvento(revisoes, getEvento(state.ui!.events, StateType.ElementoRemovido), isRejeicao, exclusoes);

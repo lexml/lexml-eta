@@ -4,12 +4,16 @@ import { ClassificacaoDocumento } from '../../../src/model/documento/classificac
 import { ABRIR_ARTICULACAO } from '../../../src/model/lexml/acao/openArticulacaoAction';
 import { buildProjetoNormaFromJsonix } from '../../../src/model/lexml/documento/conversor/buildProjetoNormaFromJsonix';
 import { elementoReducer } from '../../../src/redux/elemento/reducer/elementoReducer';
-import { buscaDispositivoById, findDispositivoByUuid } from '../../../src/model/lexml/hierarquia/hierarquiaUtil';
+import { buscaDispositivoById, findDispositivoByUuid, getDispositivoAndFilhosAsLista } from '../../../src/model/lexml/hierarquia/hierarquiaUtil';
 import { createElemento } from '../../../src/model/elemento/elementoUtil';
 import { PLP_68_2024 } from '../../../demo/doc/plp_68_2024';
-import { Paginacao } from '../../../src/redux/state';
+import { Paginacao, StateType } from '../../../src/redux/state';
 import { MOVER_ELEMENTO_ACIMA } from '../../../src/model/lexml/acao/moverElementoAcimaAction';
 import { MOVER_ELEMENTO_ABAIXO } from '../../../src/model/lexml/acao/moverElementoAbaixoAction';
+import { ATIVAR_DESATIVAR_REVISAO } from '../../../src/model/lexml/acao/ativarDesativarRevisaoAction';
+import { REMOVER_ELEMENTO } from '../../../src/model/lexml/acao/removerElementoAction';
+import { UNDO } from '../../../src/model/lexml/acao/undoAction';
+import { isArtigo } from '../../../src/model/dispositivo/tipo';
 
 let state: any;
 
@@ -120,6 +124,48 @@ describe('Testando inclusão de dispositivos em proposições paginadas', () => 
 
       it('O artigo movido deveria estar na mesma página do Título V do Livro I (liv1_tit5)', () => {
         expect(indicePaginaDe(artigoIncluido())).to.be.equal(indicePaginaDoTituloV());
+      });
+    });
+
+    // #1117 (task 3.5): em revisão, o subordinado excluído acompanha o artigo movido para outra página.
+    describe('Em revisão, exclui subordinado do último artigo antes do Título V e move o artigo para baixo', () => {
+      let uuid2DoArtigo: string;
+      const artigoMovido = (): any => getDispositivoAndFilhosAsLista(state.articulacao).find((d: any) => d.uuid2 === uuid2DoArtigo);
+      const exclusao = (): any => state.revisoes.find((r: any) => r.stateType === StateType.ElementoRemovido);
+
+      beforeEach(function () {
+        const tit5 = buscaDispositivoById(state.articulacao, 'liv1_tit5')!;
+        const tit4 = tit5.pai!.filhos[tit5.pai!.indexOf(tit5) - 1];
+        const artigo = getDispositivoAndFilhosAsLista(tit4)
+          .filter(d => isArtigo(d))
+          .pop()! as any;
+        uuid2DoArtigo = artigo.uuid2;
+        const subordinado = artigo.filhos[0] ?? artigo.caput.filhos[0];
+        expect(subordinado, 'o último artigo do Título IV deveria ter subordinado').to.exist;
+
+        state = elementoReducer(state, { type: ATIVAR_DESATIVAR_REVISAO });
+        state = elementoReducer(state, { type: REMOVER_ELEMENTO, atual: createElemento(subordinado) });
+        state = elementoReducer(state, { type: MOVER_ELEMENTO_ABAIXO, atual: createElemento(artigoMovido()) });
+      });
+
+      it('o artigo vai para a página do Título V', () => {
+        expect(state.ui.message).to.be.undefined;
+        expect(indicePaginaDe(artigoMovido())).to.be.equal(indicePaginaDoTituloV());
+      });
+
+      it('o excluído fica na página do artigo, logo depois dele', () => {
+        const pagina = (state.ui.paginacao as Paginacao).paginasArticulacao![indicePaginaDe(artigoMovido())];
+        const idExcluido = exclusao().elementoAntesRevisao.lexmlId;
+        expect(exclusao().elementoAposRevisao.hierarquia.pai.uuid).to.be.equal(artigoMovido().uuid);
+        expect(pagina.ids).to.include(idExcluido);
+        expect(pagina.ids.indexOf(idExcluido)).to.be.equal(pagina.ids.indexOf(artigoMovido().id) + 1);
+      });
+
+      it('desfazer devolve o artigo e o excluído à página anterior', () => {
+        state = elementoReducer(state, { type: UNDO });
+        const pagina = (state.ui.paginacao as Paginacao).paginasArticulacao![indicePaginaDe(artigoMovido())];
+        expect(indicePaginaDe(artigoMovido())).to.not.be.equal(indicePaginaDoTituloV());
+        expect(pagina.ids).to.include(exclusao().elementoAntesRevisao.lexmlId);
       });
     });
   });

@@ -2414,7 +2414,8 @@ export class EditorComponent extends connect(rootStore)(LitElement) {
     // O elemento de RevisaoRejeitada carrega uma cópia da revisão que já saiu do estado; ela não mantém a marca.
     const revisoesDoEstado = rootStore.getState().elementoReducer.revisoes;
     const aindaEmRevisao = (e: Elemento): boolean => !!e.revisao && !!findRevisaoById(revisoesDoEstado, (e.revisao as RevisaoElemento).id);
-    const uuidsElementosSemRevisao = elementos.filter(e => !aindaEmRevisao(e)).map(e => e.uuid!);
+    // Só a principal tem marca: aceita ou recusada a própria, o descendente que fica só com a carona perde a marca (#1117).
+    const uuidsElementosSemRevisao = elementos.filter(e => !aindaEmRevisao(e) || !isRevisaoPrincipal(e.revisao!)).map(e => e.uuid!);
     const uuidsElementosComRevisao = elementos.filter(e => aindaEmRevisao(e) && isRevisaoPrincipal(e.revisao!)).map(e => e.uuid!);
 
     // Remove container de revisão de elementos que não estão mais em revisão

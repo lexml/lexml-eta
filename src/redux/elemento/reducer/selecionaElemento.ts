@@ -2,7 +2,7 @@ import { createElemento, getDispositivoFromElemento } from '../../../model/eleme
 import { validaDispositivo } from '../../../model/lexml/dispositivo/dispositivoValidator';
 import { TipoMensagem } from '../../../model/lexml/util/mensagem';
 import { State, StateType } from '../../state';
-import { findRevisaoByElementoUuid } from '../util/revisaoUtil';
+import { findRevisaoExibidaByElementoUuid } from '../util/revisaoUtil';
 
 export const selecionaElemento = (state: any, action: any): State => {
   // Seleção tardia da linha de um documento já fechado (resetarDocumento): não há articulação para consultar.
@@ -10,7 +10,7 @@ export const selecionaElemento = (state: any, action: any): State => {
 
   const atual = getDispositivoFromElemento(state.articulacao, action.atual, true);
   if (atual === undefined) {
-    const revisao = findRevisaoByElementoUuid(state.revisoes, action.atual.uuid);
+    const revisao = findRevisaoExibidaByElementoUuid(state.revisoes, action.atual.uuid);
     if (!revisao) {
       state.ui.events = [];
     } else {

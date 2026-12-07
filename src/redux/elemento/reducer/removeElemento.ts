@@ -19,7 +19,7 @@ import { RemoverElemento } from '../../../model/lexml/acao/removerElementoAction
 import { TipoMensagem } from '../../../model/lexml/util/mensagem';
 import { removeAgrupadorAndBuildEvents, removeAndBuildEvents } from '../evento/eventosUtil';
 import { buildPast, retornaEstadoAtualComMensagem } from '../util/stateReducerUtil';
-import { findRevisaoByElementoUuid2, isRemocaoImpedidaPorSubordinadoRevisado, isRevisaoDeMovimentacao, isRevisaoPrincipal } from '../util/revisaoUtil';
+import { findRevisaoPropriaByElementoUuid2, isRemocaoImpedidaPorSubordinadoRevisado, isRevisaoDeMovimentacao, isRevisaoPrincipal } from '../util/revisaoUtil';
 
 export const removeElemento = (state: any, action: any): State => {
   const dispositivo = getDispositivoFromElemento(state.articulacao, action.atual, true);
@@ -110,7 +110,7 @@ const validarRemocaoElemento = (state: any, dispositivo: Dispositivo, action: an
     });
   }
 
-  const revisao = findRevisaoByElementoUuid2(state.revisoes, dispositivo.uuid2);
+  const revisao = findRevisaoPropriaByElementoUuid2(state.revisoes, dispositivo.uuid2);
   if (state.emRevisao && revisao && isRevisaoPrincipal(revisao) && isRevisaoDeMovimentacao(revisao) && !action.isRejeitandoRevisao) {
     return retornaEstadoAtualComMensagem(state, {
       tipo: TipoMensagem.ERROR,

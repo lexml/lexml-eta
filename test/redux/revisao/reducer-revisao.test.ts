@@ -520,9 +520,10 @@ describe('Testando operações sobre a MPV 905/2019, TEXTO_013', () => {
           expect(d.texto).to.be.equal('texto modificado;');
         });
 
-        it('Deveria possuir 3 revisões, sendo 1 principal', () => {
-          expect(state.revisoes?.length).to.be.equal(3);
-          expect(state.revisoes?.filter(isRevisaoPrincipal).length).to.be.equal(1);
+        // A alteração da alínea é revisão própria, separada da carona da movimentação do inciso (#1117).
+        it('Deveria possuir 4 revisões, sendo 2 principais', () => {
+          expect(state.revisoes?.length).to.be.equal(4);
+          expect(state.revisoes?.filter(isRevisaoPrincipal).length).to.be.equal(2);
         });
       });
     });
@@ -577,9 +578,10 @@ describe('Testando operações sobre a MPV 905/2019, TEXTO_013', () => {
           state = elementoReducer(state, { type: MOVER_ELEMENTO_ABAIXO, atual: createElemento(d) });
         });
 
-        it('Deveria possuir 3 revisões, sendo 1 principal', () => {
-          expect(state.revisoes?.length).to.be.equal(3);
-          expect(state.revisoes?.filter(isRevisaoPrincipal).length).to.be.equal(1);
+        // A alteração anterior da alínea continua revisão própria depois de mover o inciso (#1117).
+        it('Deveria possuir 4 revisões, sendo 2 principais', () => {
+          expect(state.revisoes?.length).to.be.equal(4);
+          expect(state.revisoes?.filter(isRevisaoPrincipal).length).to.be.equal(2);
         });
       });
     });
@@ -657,21 +659,24 @@ describe('Testando operações sobre a MPV 905/2019, TEXTO_013', () => {
             state = elementoReducer(state, { type: REJEITAR_REVISAO, revisao: r });
           });
 
-          it('Deveria não possuir revisões (**)', () => {
-            expect(state.revisoes?.length).to.be.equal(0);
+          // A exclusão da alínea é revisão própria: continua pendente depois de recusar a movimentação do inciso (#1117).
+          it('Deveria possuir só a revisão de exclusão da alínea (**)', () => {
+            expect(state.revisoes?.length).to.be.equal(1);
+            expect(isRevisaoDeExclusao(state.revisoes![0] as RevisaoElemento)).to.be.true;
           });
 
-          it('O status.ui deveria possuir um evento com stateType igual a "StateType.RevisaoAdicionalRejeitada"', () => {
-            expect(state.ui?.events.some(ev => ev.stateType === StateType.RevisaoAdicionalRejeitada)).to.be.true;
-            expect(state.ui?.events.find(ev => ev.stateType === StateType.RevisaoAdicionalRejeitada)?.elementos?.length).to.be.equal(1);
+          it('Não deveria recusar junto revisões adicionais (StateType.RevisaoAdicionalRejeitada)', () => {
+            expect(state.ui?.events.some(ev => ev.stateType === StateType.RevisaoAdicionalRejeitada)).to.be.false;
           });
 
-          it('Deveria possuir dispositivo "art1_par1u_inc2" com 2 filhos', () => {
+          it('Deveria possuir dispositivo "art1_par1u_inc2" com 1 filho, e a alínea excluída dentro dele', () => {
             const d = buscaDispositivoById(state.articulacao!, 'art1_par1u_inc2')!;
-            expect(d.filhos.length).to.be.equal(2);
+            expect(d.filhos.length).to.be.equal(1);
             expect(d.texto).to.be.equal('teste A:');
             expect(d.filhos[0].texto).to.be.equal('teste B;');
-            expect(d.filhos[1].texto).to.be.equal('teste C.');
+            const exclusao = state.revisoes![0] as RevisaoElemento;
+            expect(exclusao.elementoAposRevisao.hierarquia!.pai!.uuid).to.be.equal(d.uuid);
+            expect(exclusao.elementoAposRevisao.conteudo!.texto).to.be.equal('teste C.');
           });
 
           describe('Fazendo UNDO da rejeição', () => {
@@ -696,16 +701,16 @@ describe('Testando operações sobre a MPV 905/2019, TEXTO_013', () => {
                 state = elementoReducer(state, { type: REDO });
               });
 
-              it('Deveria não possuir revisões (***)', () => {
-                expect(state.revisoes?.length).to.be.equal(0);
+              it('Deveria possuir só a revisão de exclusão da alínea (***)', () => {
+                expect(state.revisoes?.length).to.be.equal(1);
+                expect(isRevisaoDeExclusao(state.revisoes![0] as RevisaoElemento)).to.be.true;
               });
 
-              it('Deveria possuir dispositivo "art1_par1u_inc2" com 2 filhos', () => {
+              it('Deveria possuir dispositivo "art1_par1u_inc2" com 1 filho', () => {
                 const d = buscaDispositivoById(state.articulacao!, 'art1_par1u_inc2')!;
-                expect(d.filhos.length).to.be.equal(2);
+                expect(d.filhos.length).to.be.equal(1);
                 expect(d.texto).to.be.equal('teste A:');
                 expect(d.filhos[0].texto).to.be.equal('teste B;');
-                expect(d.filhos[1].texto).to.be.equal('teste C.');
               });
             });
           });
