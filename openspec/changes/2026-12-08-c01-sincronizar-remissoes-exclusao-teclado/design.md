@@ -6,7 +6,7 @@ A atualização das remissões internas depois de uma ação estrutural é centr
 
 A exclusão pelo teclado tem `type` próprio: `eta-keyboard.ts` (Backspace e Del em linha sem texto) emite `removeElementoSemTexto`, e o editor despacha `REMOVER_ELEMENTO_SEM_TEXTO`. O reducer `removeElementoSemTexto` delega a `removeElemento`, então a invalidação das remissões para o próprio dispositivo removido já funciona pelo teclado. O que falta é o pós-processamento: como `REMOVER_ELEMENTO_SEM_TEXTO` não está no conjunto, os links para os dispositivos renumerados ficam com o número antigo.
 
-A colagem (`ADICIONAR_ELEMENTOS_FROM_CLIPBOARD`) também está fora do conjunto, mas, pela leitura do reducer, não renumera nada: artigo fora de bloco de alteração é recusado, todo dispositivo colado é marcado como de norma alterada (numeração informada) e a inserção não renumera os irmãos.
+A colagem (`ADICIONAR_ELEMENTOS_FROM_CLIPBOARD`) também está fora do conjunto. O `elementoReducer` a trata em `adicionaElementosNaProposicaoFromClipboard`, que cola artigos no texto principal e renumera os irmãos (`renumeraFilhos`, evento `ElementoRenumerado`). Uma primeira leitura, feita no `adicionaElementosFromClipboard` (só bloco de alteração, sem renumeração e sem uso pelo `elementoReducer`), tinha concluído o contrário; o teste da task 2.1 corrigiu isso.
 
 ## Goals / Non-Goals
 
@@ -21,7 +21,7 @@ A colagem (`ADICIONAR_ELEMENTOS_FROM_CLIPBOARD`) também está fora do conjunto,
 
 ## Decisions
 
-### 1. Incluir `REMOVER_ELEMENTO_SEM_TEXTO` em `ACOES_ESTRUTURAIS`
+### 1. Incluir `REMOVER_ELEMENTO_SEM_TEXTO` e `ADICIONAR_ELEMENTOS_FROM_CLIPBOARD` em `ACOES_ESTRUTURAIS`
 
 É a correção mínima e segue a regra já registrada no projeto ("uma ação estrutural nova entra em `ACOES_ESTRUTURAIS`, não em um reducer"). Inclui de uma vez as duas etapas que o conjunto governa: a sincronização e o preenchimento de `uuid2`, que o fallback de identidade usa.
 
@@ -33,7 +33,7 @@ Sincronizar sempre que o lote tiver `ElementoRemovido`/`ElementoIncluido`/`Eleme
 
 ### 3. Testes antes da correção, e a colagem decidida por teste
 
-As primeiras tasks escrevem os testes e confirmam que falham pelo motivo esperado (link com o número antigo), antes de tocar no código. Para a colagem, um teste de reducer cola dispositivos onde há remissão e verifica se algum alvo é renumerado. Se não falhar, a colagem fica fora do escopo e o resultado é registrado aqui; se falhar, `ADICIONAR_ELEMENTOS_FROM_CLIPBOARD` entra no conjunto pela mesma Decisão 1.
+As primeiras tasks escrevem os testes e confirmam que falham pelo motivo esperado (link com o número antigo), antes de tocar no código. Para a colagem, o teste de reducer (`reducer-atualiza-remissao-colagem.test.ts`) cola dois artigos depois do art. 1º, com uma remissão para o art. 3º: o artigo passa a `art5`, mas a remissão fica em `art3`. **Resultado: reproduz**, e `ADICIONAR_ELEMENTOS_FROM_CLIPBOARD` entra no conjunto pela Decisão 1. Desfazer e refazer a colagem já atualizam, porque `UNDO`/`REDO` estão no conjunto.
 
 E2E: viável para Backspace/Del (eventos de teclado sobre linha vazia; ver `docs/guia-cypress.md`). Para a colagem não é viável, porque depende do parser externo de homologação (mesma limitação já registrada para a pena); o teste de reducer cobre o risco.
 

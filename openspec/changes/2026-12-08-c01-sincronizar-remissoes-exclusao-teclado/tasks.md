@@ -7,13 +7,13 @@
 
 ## 2. Verificar a colagem
 
-- [ ] 2.1 Criar um teste de reducer que cola dispositivos (`ADICIONAR_ELEMENTOS_FROM_CLIPBOARD`) num ponto em que um irmão posterior é alvo de remissão, e verificar se algum alvo muda de número. Registrar o resultado na Decisão 3 do `design.md`: se não reproduzir, manter o teste como verificação e deixar a colagem fora do escopo; se reproduzir, incluir a colagem na task 3.1 e no delta da spec. O E2E da colagem não é viável (parser externo de homologação); o teste de reducer cobre o risco.
+- [x] 2.1 Criar um teste de reducer que cola dispositivos (`ADICIONAR_ELEMENTOS_FROM_CLIPBOARD`) num ponto em que um irmão posterior é alvo de remissão, e verificar se algum alvo muda de número. Registrar o resultado na Decisão 3 do `design.md`: se não reproduzir, manter o teste como verificação e deixar a colagem fora do escopo; se reproduzir, incluir a colagem na task 3.1 e no delta da spec. O E2E da colagem não é viável (parser externo de homologação); o teste de reducer cobre o risco.
 
 ## 3. Corrigir e validar
 
-- [ ] 3.1 Incluir `REMOVER_ELEMENTO_SEM_TEXTO` em `ACOES_ESTRUTURAIS` (`sincronizarRemissoesPosAcao.ts`) e verificar que os testes das tasks 1.1 e 1.2 passam.
+- [ ] 3.1 Incluir `REMOVER_ELEMENTO_SEM_TEXTO` e `ADICIONAR_ELEMENTOS_FROM_CLIPBOARD` em `ACOES_ESTRUTURAIS` (`sincronizarRemissoesPosAcao.ts`) e verificar que os testes das tasks 1.1, 1.2 e 2.1 passam.
 - [ ] 3.2 Rodar os testes de remissão (`test/redux/remissao/`, `test/model/remissao/`) e os E2E dos grupos G e K de `cypress/e2e/remissao-interna/`, e verificar que não há regressão.
-- [ ] 3.3 No `CLAUDE.md` (item 11, invariante d), citar a exclusão pelo teclado entre as ações estruturais, e verificar que o texto bate com o delta da spec.
+- [ ] 3.3 No `CLAUDE.md` (item 11, invariante d), citar a exclusão pelo teclado e a colagem entre as ações estruturais, e verificar que o texto bate com o delta da spec.
 
 ## Workflow follow-up
 
