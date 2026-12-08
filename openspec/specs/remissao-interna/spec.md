@@ -114,7 +114,7 @@ O sistema SHALL permitir remover o link de uma remissão mantendo o texto origin
 - **THEN** o sistema exibe uma mensagem informando que não há remissão para remover, e nenhuma alteração é feita
 
 ### Requirement: Atualização automática do texto do link em renumeração
-Quando um dispositivo referenciado é renumerado por qualquer ação estrutural (adicionar, remover, agrupar, transformar tipo, TAB/SHIFT_TAB, mover para cima/baixo, rejeitar revisão de movimentação, undo/redo), o sistema SHALL recalcular o texto de cada remissão que aponta para ele, resolvendo o alvo pela sua identidade estável — nunca pelo identificador textual antigo.
+Quando um dispositivo referenciado é renumerado por qualquer ação estrutural (adicionar, colar dispositivos, remover — pelo menu ou pelo teclado, com Backspace ou Del em dispositivo sem texto —, agrupar, transformar tipo, TAB/SHIFT_TAB, mover para cima/baixo, rejeitar revisão de movimentação, undo/redo), o sistema SHALL recalcular o texto de cada remissão que aponta para ele, resolvendo o alvo pela sua identidade estável — nunca pelo identificador textual antigo.
 
 #### Scenario: Referência qualificada sempre reflete a cadeia completa
 - **WHEN** o texto da remissão contém uma cadeia explícita de qualificadores (ex.: "inciso II do art. 2º") e qualquer nível dessa cadeia muda de número, inclusive por renumeração de um dispositivo não relacionado
@@ -171,6 +171,14 @@ Quando um dispositivo referenciado é renumerado por qualquer ação estrutural 
 #### Scenario: Desfazer e refazer o movimento
 - **WHEN** o usuário desfaz (undo) um movimento que atualizou remissões, e depois o refaz (redo)
 - **THEN** a cada passo o texto e o destino dos links refletem a posição corrente do dispositivo referenciado
+
+#### Scenario: Excluir pelo teclado um dispositivo sem texto renumera o irmão referenciado
+- **WHEN** o usuário apaga com Backspace ou Del um dispositivo sem texto (ex.: o art. 3º vazio) e, com isso, um dispositivo que é alvo de uma remissão muda de número (ex.: o art. 4º, referenciado como "art. 4º", passa a ser o art. 3º)
+- **THEN** o texto e o destino do link são atualizados para o novo número ("art. 3º"), exatamente como na exclusão pelo menu, e desfazer e refazer a exclusão fazem o link refletir a posição corrente do dispositivo referenciado
+
+#### Scenario: Colar artigos renumera o artigo referenciado
+- **WHEN** o usuário cola artigos no texto principal antes de um artigo que é alvo de uma remissão (ex.: cola dois artigos depois do art. 1º, e o art. 3º, referenciado como "art. 3º", passa a ser o art. 5º)
+- **THEN** o texto e o destino do link são atualizados para o novo número ("art. 5º"), e desfazer e refazer a colagem fazem o link refletir a posição corrente do dispositivo referenciado
 
 ### Requirement: Preservação do vínculo de remissões ao mover dispositivos
 Mover um dispositivo para cima ou para baixo SHALL preservar o vínculo de toda remissão interna relacionada à subárvore movida: tanto as que têm como destino o dispositivo movido ou seus descendentes quanto as contidas no texto desses dispositivos. Nenhuma remissão válida pode deixar de ser atualizada, deixar de ser exibida como link ou ser marcada como inválida apenas por causa de um movimento.
