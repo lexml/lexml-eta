@@ -11,9 +11,9 @@
 
 ## 3. Corrigir e validar
 
-- [ ] 3.1 Incluir `REMOVER_ELEMENTO_SEM_TEXTO` e `ADICIONAR_ELEMENTOS_FROM_CLIPBOARD` em `ACOES_ESTRUTURAIS` (`sincronizarRemissoesPosAcao.ts`) e verificar que os testes das tasks 1.1, 1.2 e 2.1 passam.
-- [ ] 3.2 Rodar os testes de remissão (`test/redux/remissao/`, `test/model/remissao/`) e os E2E dos grupos G e K de `cypress/e2e/remissao-interna/`, e verificar que não há regressão.
-- [ ] 3.3 No `CLAUDE.md` (item 11, invariante d), citar a exclusão pelo teclado e a colagem entre as ações estruturais, e verificar que o texto bate com o delta da spec.
+- [x] 3.1 Incluir `REMOVER_ELEMENTO_SEM_TEXTO` e `ADICIONAR_ELEMENTOS_FROM_CLIPBOARD` em `ACOES_ESTRUTURAIS` (`sincronizarRemissoesPosAcao.ts`) e verificar que os testes das tasks 1.1, 1.2 e 2.1 passam.
+- [x] 3.2 Rodar os testes de remissão (`test/redux/remissao/`, `test/model/remissao/`) e os E2E dos grupos G e K de `cypress/e2e/remissao-interna/`, e verificar que não há regressão.
+- [x] 3.3 No `CLAUDE.md` (item 11, invariante d), citar a exclusão pelo teclado e a colagem entre as ações estruturais, e verificar que o texto bate com o delta da spec.
 
 ## Workflow follow-up
 
