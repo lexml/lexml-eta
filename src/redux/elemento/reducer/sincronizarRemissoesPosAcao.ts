@@ -16,6 +16,8 @@ import { MOVER_ELEMENTO_ACIMA } from '../../../model/lexml/acao/moverElementoAci
 import { MOVER_ELEMENTO_ABAIXO } from '../../../model/lexml/acao/moverElementoAbaixoAction';
 import { REJEITAR_REVISAO } from '../../../model/lexml/acao/rejeitarRevisaoAction';
 import { AUTO_FIX } from '../../../model/lexml/acao/autoFixAction';
+import { REMOVER_ELEMENTO_SEM_TEXTO } from '../../../model/lexml/acao/removerElementoSemTextoAction';
+import { ADICIONAR_ELEMENTOS_FROM_CLIPBOARD } from '../../../model/lexml/acao/AdicionarElementosFromClipboardAction';
 
 // Fase 5 do plano de simplificação (docs/PLANO_SIMPLIFICACAO_ATUALIZACAO_REMISSAO.md): plugado na
 // cadeia de pós-processamento genérico de elementoReducer.ts. Restrito a ações estruturais (D2) —
@@ -24,7 +26,11 @@ import { AUTO_FIX } from '../../../model/lexml/acao/autoFixAction';
 // REJEITAR_REVISAO desfaz movimentações; ACEITAR_REVISAO fica fora porque não altera a estrutura.
 const ACOES_ESTRUTURAIS = new Set([
   ADICIONAR_ELEMENTO,
+  // Colar artigos no texto principal renumera os seguintes (#1125).
+  ADICIONAR_ELEMENTOS_FROM_CLIPBOARD,
   REMOVER_ELEMENTO,
+  // Backspace/Del em linha vazia: mesma remoção, com type próprio (#1125).
+  REMOVER_ELEMENTO_SEM_TEXTO,
   RENUMERAR_ELEMENTO,
   ADICIONAR_AGRUPADOR_ARTIGO,
   TRANSFORMAR_TIPO_ELEMENTO,
