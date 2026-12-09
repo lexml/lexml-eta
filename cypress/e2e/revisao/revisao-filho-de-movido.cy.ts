@@ -159,4 +159,29 @@ describe('Revisão própria do inciso de artigo movido (#1117)', () => {
       expect(temMarca(linhaPorTexto(quill, 'Inciso', 'inciso 2')), 'marca da exclusão').to.be.true;
     });
   });
+
+  // A linha do inciso já exibe a carona do artigo movido; antes da correção, ela sumia da tela ao ser excluída.
+  it('excluir o inciso do artigo já movido mantém a linha excluída na tela, e mover de novo a leva junto', () => {
+    moverArtigo2ParaBaixo();
+
+    clicarNoInicioDoTexto('Inciso', 'inciso 2');
+    cy.then(() => teclaNativa(TECLA_D, CTRL));
+    cy.window().should(win => {
+      const quill = getQuill(win);
+      expect(sequencia(quill)).to.deep.equal(['Art 1', 'Art 3', 'Art 2', 'Inc 1', 'Inc 2 EXCLUIDO', 'Inc 3']);
+      expect(temMarca(linhaPorTexto(quill, 'Inciso', 'inciso 2')), 'marca da exclusão').to.be.true;
+      expect(temMarca(linhaPorTexto(quill, 'Artigo', 'artigo 2')), 'marca do artigo').to.be.true;
+    });
+
+    cy.wait(500);
+    cy.window().then(win => cy.get(`#${CSS.escape(linhaPorTexto(getQuill(win), 'Artigo', 'artigo 2').domNode.id)}`).selecionarOpcaoDeMenuDoDispositivo('Mover para cima'));
+    cy.window().should(win => expect(sequencia(getQuill(win))).to.deep.equal(['Art 1', 'Art 2', 'Inc 1', 'Inc 2 EXCLUIDO', 'Inc 3', 'Art 3']));
+
+    clicarNaMarca('Inciso', 'inciso 2', 'recusar');
+    cy.window().should(win => {
+      const quill = getQuill(win);
+      expect(sequencia(quill)).to.deep.equal(['Art 1', 'Art 2', 'Inc 1', 'Inc 2', 'Inc 3', 'Art 3']);
+      expect(temMarca(linhaPorTexto(quill, 'Inciso', 'inciso 2')), 'marca do inciso').to.be.false;
+    });
+  });
 });

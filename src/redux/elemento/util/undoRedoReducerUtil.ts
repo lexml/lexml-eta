@@ -29,9 +29,11 @@ import {
 import {
   associarRevisoesAosElementos,
   existeRevisaoCriadaPorExclusao,
+  findRevisaoById,
   findRevisaoDeExclusaoComElementoAnteriorApontandoPara,
   findUltimaRevisaoDoGrupo,
   getElementosFromRevisoes,
+  isRevisaoDeExclusao,
   isRevisaoPrincipal,
   removeAtributosDoElementoAnteriorNaSequenciaDeLeitura,
 } from './revisaoUtil';
@@ -358,6 +360,33 @@ export const ajustarHierarquivoAgrupadorIncluidoPorUndoRedo = (articulacao: Arti
 
   eventosResultantes.push({ stateType: StateType.SituacaoElementoModificada, elementos: getDispositivoAndFilhosAsLista(agrupador).map(d => createElemento(d)) });
 };
+
+/**
+ * Exclusão recusada no lote cuja linha nenhum evento do desfazer/refazer traz: o dispositivo reincluído pela recusa saiu de novo
+ * com o artigo cuja movimentação foi recusada, e o histórico compensado não guarda nenhum dos dois (#1117).
+ */
+const exclusoesRecusadasSemEvento = (eventosDaAcao: StateEvent[], eventosDaTela: StateEvent[]): RevisaoElemento[] => {
+  const uuidsComEvento = new Set(
+    eventosDaTela.filter(ev => [StateType.ElementoRemovido, StateType.ElementoIncluido].includes(ev.stateType)).flatMap(ev => (ev.elementos ?? []).map(e => e.uuid))
+  );
+  return eventosDaAcao
+    .filter(ev => ev.stateType === StateType.RevisaoRejeitada)
+    .flatMap(ev => ev.elementos ?? [])
+    .map(e => e.revisao as RevisaoElemento)
+    .filter(r => !!r && isRevisaoDeExclusao(r) && !uuidsComEvento.has(r.elementoAposRevisao.uuid));
+};
+
+const copiaDaLinha = (r: RevisaoElemento): Elemento => JSON.parse(JSON.stringify(r.elementoAposRevisao)) as Elemento;
+
+// Desfazer: a linha excluída é desenhada só na tela, depois dos demais eventos, porque o anterior na leitura pode ser reincluído ali.
+export const linhasDeExclusoesDevolvidasSemEvento = (state: State, eventosDesfeitos: StateEvent[], eventosDaTela: StateEvent[]): Elemento[] =>
+  exclusoesRecusadasSemEvento(eventosDesfeitos, eventosDaTela)
+    .filter(r => !!findRevisaoById(state.revisoes, r.id))
+    .map(r => ({ ...copiaDaLinha(r), revisao: JSON.parse(JSON.stringify(r)) }));
+
+// Refazer: a linha excluída sai da tela.
+export const linhasDeExclusoesRetiradasSemEvento = (eventosRefeitos: StateEvent[], eventosDaTela: StateEvent[]): Elemento[] =>
+  exclusoesRecusadasSemEvento(eventosRefeitos, eventosDaTela).map(copiaDaLinha);
 
 export const processarRevisoesAceitasOuRejeitadas = (state: State, eventos: StateEvent[], stateType: StateType): StateEvent[] => {
   const atualizaReferenciaElementoAnteriorSeNecessario = (revisoesRetornadasParaState: RevisaoElemento[]): void => {

@@ -70,9 +70,12 @@ export const isRevisaoDeCarona = (revisoes: Revisao[] = [], revisao: RevisaoElem
 export const findRevisoesDeCaronaByElementoUuid = (revisoes: Revisao[] = [], uuid = 0): RevisaoElemento[] =>
   findRevisoesSubordinadasByElementoUuid(revisoes, uuid).filter(r => isRevisaoDeCarona(revisoes, r));
 
-// Revisão exibida no elemento: a própria; sem ela, a última subordinada (com caronas aninhadas, todas descrevem movimentação/transformação).
-export const findRevisaoExibidaByElementoUuid = (revisoes: Revisao[] = [], uuid = 0): RevisaoElemento | undefined =>
-  findRevisaoPropriaByElementoUuid(revisoes, uuid) ?? findRevisoesSubordinadasByElementoUuid(revisoes, uuid).slice(-1)[0];
+// Revisão exibida no elemento: a própria; sem ela, a exclusão de que faz parte (o excluído também tem a carona do pai movido, e a
+// ordem na lista não é garantida ao desfazer); senão, a última subordinada (com caronas aninhadas, todas descrevem movimentação/transformação).
+export const findRevisaoExibidaByElementoUuid = (revisoes: Revisao[] = [], uuid = 0): RevisaoElemento | undefined => {
+  const subordinadas = findRevisoesSubordinadasByElementoUuid(revisoes, uuid);
+  return findRevisaoPropriaByElementoUuid(revisoes, uuid) ?? subordinadas.filter(isRevisaoDeExclusao).slice(-1)[0] ?? subordinadas.slice(-1)[0];
+};
 
 // Caronas dos dispositivos das revisões informadas, pelo uuid2 (o excluído reposicionado tem uuid novo, a carona não).
 export const caronasDosDispositivos = (revisoes: Revisao[] = [], de: RevisaoElemento[]): RevisaoElemento[] => {
@@ -674,10 +677,45 @@ export const aplicarEmLote = (state: State, revisoes: Revisao[], aplicar: (tempS
     pendentes = resultado.revisoes ?? [];
   });
 
+  compensarInclusoesRetiradasNoLote(tempStates);
   const merged = mergeEventosStatesAposAceitarOuRejeitarMultiplasRevisoes(state, tempStates, revisoes, operacao);
   // Nenhuma subordinada fica sem a principal (antes elas sobravam e engoliam as edições seguintes do dispositivo).
   merged.revisoes = pendentes.filter(r => !isRevisaoElemento(r) || isRevisaoPrincipal(r) || pendentes.some(p => p.id === (r as RevisaoElemento).idRevisaoElementoPrincipal));
   return merged;
+};
+
+/**
+ * O dispositivo reincluído por uma revisão do lote e retirado por outra, posterior (ex.: a exclusão recusada dentro do artigo
+ * cuja movimentação é recusada depois), não pode ficar incluído: unificados, o editor não remove o que incluiu no mesmo lote (#1117).
+ * Na tela sai só a inclusão (a remoção tira a linha, que continua excluída); no histórico saem as duas, porque antes do lote ele
+ * não estava vivo.
+ */
+const compensarInclusoesRetiradasNoLote = (tempStates: State[]): void => {
+  const daTela = (t: State): StateEvent[] => t.ui?.events ?? [];
+  const doHistorico = (t: State): StateEvent[] => (t.past?.[0] as any as StateEvent[]) ?? [];
+  const uuidsDe = (eventos: StateEvent[], stateType: StateType): Set<number | undefined> =>
+    new Set(eventos.filter(ev => ev.stateType === stateType).flatMap(ev => (ev.elementos ?? []).map(e => e.uuid)));
+  const retira = (eventos: StateEvent[], stateType: StateType, uuids: Set<number | undefined>): void =>
+    eventos.filter(ev => ev.stateType === stateType).forEach(ev => (ev.elementos = (ev.elementos ?? []).filter(e => !uuids.has(e.uuid))));
+  const anulados = (anterior: StateEvent[], posterior: StateEvent[]): Set<number | undefined> => {
+    const removidos = uuidsDe(posterior, StateType.ElementoRemovido);
+    return new Set([...uuidsDe(anterior, StateType.ElementoIncluido)].filter(u => removidos.has(u)));
+  };
+
+  // A tela e o histórico podem compartilhar os objetos de evento: o histórico ganha cópias, para ser alterado à parte.
+  tempStates.forEach(t => t.past?.length && (t.past = [doHistorico(t).map(ev => ({ ...ev })) as any, ...t.past.slice(1)]));
+
+  tempStates.forEach((posterior, j) =>
+    tempStates.slice(0, j).forEach(anterior => {
+      const naTela = anulados(daTela(anterior), daTela(posterior));
+      const noHistorico = anulados(doHistorico(anterior), doHistorico(posterior));
+      naTela.size && retira(daTela(anterior), StateType.ElementoIncluido, naTela);
+      if (noHistorico.size) {
+        retira(doHistorico(anterior), StateType.ElementoIncluido, noHistorico);
+        retira(doHistorico(posterior), StateType.ElementoRemovido, noHistorico);
+      }
+    })
+  );
 };
 
 export const mergeEventosStatesAposAceitarOuRejeitarMultiplasRevisoes = (state: State, tempStates: State[], revisoes: Revisao[], operacao: 'aceitar' | 'rejeitar'): State => {

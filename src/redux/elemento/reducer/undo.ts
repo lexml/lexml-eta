@@ -9,6 +9,7 @@ import {
   ajustarHierarquivoAgrupadorIncluidoPorUndoRedo,
   getReferenciaParaReincluirAgrupador,
   isUndoRedoColarSubstituindo,
+  linhasDeExclusoesDevolvidasSemEvento,
 } from './../util/undoRedoReducerUtil';
 import { State, StateEvent, StateType } from '../../state';
 import { Eventos } from '../evento/eventos';
@@ -198,6 +199,10 @@ export const undo = (state: any): State => {
   retorno.ui!.events = [...eventosRevisao, ...events.build()];
   retorno.present = [...eventosRevisao, ...events.build()];
   retorno.remissoesExternas = inicializaRemissoesExternasAoAbrir(retorno.articulacao!);
+
+  // Só de tela (fora do present), como as linhas excluídas reposicionadas (#1117).
+  const linhasExcluidas = linhasDeExclusoesDevolvidasSemEvento(retorno, eventos, retorno.ui!.events);
+  linhasExcluidas.length && retorno.ui!.events.push({ stateType: StateType.ElementoIncluido, elementos: linhasExcluidas });
 
   return retorno;
 };

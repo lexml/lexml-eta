@@ -79,6 +79,7 @@ export const atualizaRevisao = (state: State, actionType: any): State => {
   }
 
   let revisoes: Revisao[] = [];
+  const linhasReposicionadasDesfeitas: Elemento[] = [];
   if ((UNDO !== actionType || !isUndoDeRevisaoAceitaOuRejeitada(state)) && !isAcaoDeRevisaoRejeitada(state)) {
     revisoes.push(...processaEventosDeModificacao(state, actionType));
     // revisoes.push(...processaEventosDeRenumeracao(state, actionType, elementoAntesAcao));
@@ -86,7 +87,7 @@ export const atualizaRevisao = (state: State, actionType: any): State => {
     if (isAcaoMoverOuTransformar(state)) {
       revisoes.push(...processaEventosDeMoverOuTransformar(state, actionType));
     } else {
-      revisoes.push(...processaEventosDeInclusao(state, actionType));
+      revisoes.push(...processaEventosDeInclusao(state, actionType, linhasReposicionadasDesfeitas));
       revisoes.push(...processaEventosDeRemocao(state, actionType));
     }
   }
@@ -105,6 +106,9 @@ export const atualizaRevisao = (state: State, actionType: any): State => {
   state.revisoes!.push(...revisoes);
 
   eventosDasLinhasExcluidas.length && (state.ui = { ...state.ui!, events: [...state.ui!.events, ...eventosDasLinhasExcluidas] });
+  // Só de tela e depois do processamento: entre os eventos da ação, a remoção viraria uma nova exclusão.
+  linhasReposicionadasDesfeitas.length &&
+    (state.ui = { ...state.ui!, events: [...state.ui!.events, { stateType: StateType.ElementoRemovido, elementos: linhasReposicionadasDesfeitas }] });
   descartarCaronasDeDispositivosAusentes(state);
 
   if ([RENUMERAR_ELEMENTO, UNDO, REDO].includes(actionType)) {
@@ -321,7 +325,8 @@ const processaRaizMovidaOuTransformada = (
   revisao.usuario = state.usuario!;
 
   if (operacao) {
-    revisao.origemAntesDeUuid2 = revisao.origemAntesDeUuid2 ?? getReferenciaDeOrigem(state.articulacao!, e, incluido);
+    // null é referência válida (era o último do pai): só a ausência (undefined) é recalculada.
+    revisao.origemAntesDeUuid2 = revisao.origemAntesDeUuid2 !== undefined ? revisao.origemAntesDeUuid2 : getReferenciaDeOrigem(state.articulacao!, e, incluido);
     revisao.revisao = anexarOperacaoRevisao(getOperacoesDaRevisao(state, revisao), operacao.nome, operacao.argumento);
     reconciliarOperacoesRevisao(state, revisao);
     if (revisao.revisao === '') {
@@ -343,7 +348,7 @@ const adicionado = (revisao: RevisaoElemento): RevisaoElemento => comOperacao(re
 
 const excluido = (revisao: RevisaoElemento): RevisaoElemento => comOperacao(revisao, OPERACAO_EXCLUIDO);
 
-const processaEventosDeInclusao = (state: State, actionType: any): Revisao[] => {
+const processaEventosDeInclusao = (state: State, actionType: any, linhasReposicionadas: Elemento[]): Revisao[] => {
   const eventos = getEventos(state, StateType.ElementoIncluido);
 
   const result: Revisao[] = [];
@@ -351,10 +356,16 @@ const processaEventosDeInclusao = (state: State, actionType: any): Revisao[] => 
   const elementosIncluidos = getElementosFromEventos(eventos);
   const uuidsElementosIncluidos = elementosIncluidos.map(e => e.uuid);
 
+  // Exclusão que acompanhou o pai ganhou uuid novo (reposicionamento central): o desfazer a acha pelo uuid2 e tira a linha (#1117).
+
   getElementosFromEventos(eventos).forEach(e => {
     const revisao = findRevisaoQueAcumulaByElementoUuid(state.revisoes, e.uuid);
+    const exclusaoReposicionada = revisao ? undefined : findExclusaoReposicionada(state.revisoes, e);
     if (revisao) {
       revisoesParaRemover.push(revisao);
+    } else if (exclusaoReposicionada) {
+      revisoesParaRemover.push(exclusaoReposicionada);
+      linhasReposicionadas.push(JSON.parse(JSON.stringify(exclusaoReposicionada.elementoAposRevisao)));
     } else {
       if (!uuidsElementosIncluidos.includes(getUuidPaiEfetivoDoElemento(e))) {
         atualizaReferenciaElementoAnteriorSeNecessario(state.articulacao!, state.revisoes, e, 'inclusao');
@@ -369,6 +380,9 @@ const processaEventosDeInclusao = (state: State, actionType: any): Revisao[] => 
 
   return result;
 };
+
+const findExclusaoReposicionada = (revisoes: Revisao[] | undefined, e: Elemento): RevisaoElemento | undefined =>
+  e.uuid2 ? getRevisoesElemento(revisoes).find(r => isRevisaoDeExclusao(r) && r.elementoAposRevisao.uuid2 === e.uuid2 && r.elementoAposRevisao.uuid !== e.uuid) : undefined;
 
 const processaEventosDeRemocao = (state: State, actionType: any): Revisao[] => {
   const eventos = getEventos(state, StateType.ElementoRemovido);

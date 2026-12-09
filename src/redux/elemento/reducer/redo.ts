@@ -10,7 +10,15 @@ import { Eventos } from '../evento/eventos';
 import { getElementosRemovidosEIncluidos, getEvento } from '../evento/eventosUtil';
 import { getElementosAlteracaoASeremAtualizados } from '../util/reducerUtil';
 import { buildPast } from '../util/stateReducerUtil';
-import { incluir, processaRenumerados, processarModificados, processaSituacoesAlteradas, processaValidados, remover } from '../util/undoRedoReducerUtil';
+import {
+  incluir,
+  linhasDeExclusoesRetiradasSemEvento,
+  processaRenumerados,
+  processarModificados,
+  processaSituacoesAlteradas,
+  processaValidados,
+  remover,
+} from '../util/undoRedoReducerUtil';
 import { agrupaElemento } from './agrupaElemento';
 import { construirEventosRemissaoParaRemocao, removeElemento } from './removeElemento';
 import { Revisao, RevisaoElemento } from '../../../model/revisao/revisao';
@@ -127,6 +135,10 @@ export const redo = (state: any): State => {
   retorno.ui!.events = [...eventosRevisao, ...events.build()];
   retorno.present = [...eventosRevisao, ...events.build()];
   retorno.remissoesExternas = inicializaRemissoesExternasAoAbrir(retorno.articulacao!);
+
+  // Só de tela (fora do present), simétrico ao desfazer (#1117).
+  const linhasExcluidas = linhasDeExclusoesRetiradasSemEvento(eventos, retorno.ui!.events);
+  linhasExcluidas.length && retorno.ui!.events.push({ stateType: StateType.ElementoRemovido, elementos: linhasExcluidas });
 
   return retorno;
 };

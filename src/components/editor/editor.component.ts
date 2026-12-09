@@ -1,6 +1,5 @@
 import {
-  isRevisaoPrincipal,
-  findRevisaoById,
+  findRevisaoPropriaByElementoUuid,
   getQuantidadeRevisoes,
   isRevisaoDeTransformacao,
   isRevisaoDeExclusao,
@@ -1528,8 +1527,12 @@ export class EditorComponent extends connect(rootStore)(LitElement) {
       if (linha) {
         const isRevisaoDeExclusaoOuTransformacao =
           elemento.revisao && (isRevisaoDeExclusao(elemento.revisao as RevisaoElemento) || isRevisaoDeTransformacao(elemento.revisao as RevisaoElemento));
+        // #1117: linha que exibia outra revisão (ex.: carona do pai movido) e passa a excluída fica na tela; a já excluída
+        // sempre sai, mesmo que o elemento traga a carona (linha reposicionada que acompanha o pai).
+        const linhaJaExcluida = !!linha.elemento.revisao && isRevisaoDeExclusao(linha.elemento.revisao as RevisaoElemento);
+        const passaAExcluida = !!elemento.revisao && isRevisaoDeExclusao(elemento.revisao as RevisaoElemento);
 
-        if (elemento.revisao && (!linha.elemento.revisao || !isRevisaoDeExclusaoOuTransformacao)) {
+        if (elemento.revisao && !linhaJaExcluida && (!linha.elemento.revisao || !isRevisaoDeExclusaoOuTransformacao || passaAExcluida)) {
           linha.atualizarElemento(elemento);
           index === 0 && this.montarMenuContexto(event);
           if (index === 0 && isRevisaoDeExclusao(elemento.revisao as RevisaoElemento)) {
@@ -2411,12 +2414,16 @@ export class EditorComponent extends connect(rootStore)(LitElement) {
       .forEach(e => mapElementos.set(e.uuid!, e));
 
     const elementos: Elemento[] = [...mapElementos.values()];
-    // O elemento de RevisaoRejeitada carrega uma cópia da revisão que já saiu do estado; ela não mantém a marca.
+    // Só a principal pendente no estado tem marca (#1117): a cópia da revisão nos eventos pode já ter saído do estado (RevisaoRejeitada)
+    // ou ser a carona, e o mesmo uuid aparece em vários eventos do lote (o excluído com a exclusão e com a carona do pai).
     const revisoesDoEstado = rootStore.getState().elementoReducer.revisoes;
-    const aindaEmRevisao = (e: Elemento): boolean => !!e.revisao && !!findRevisaoById(revisoesDoEstado, (e.revisao as RevisaoElemento).id);
-    // Só a principal tem marca: aceita ou recusada a própria, o descendente que fica só com a carona perde a marca (#1117).
-    const uuidsElementosSemRevisao = elementos.filter(e => !aindaEmRevisao(e) || !isRevisaoPrincipal(e.revisao!)).map(e => e.uuid!);
-    const uuidsElementosComRevisao = elementos.filter(e => aindaEmRevisao(e) && isRevisaoPrincipal(e.revisao!)).map(e => e.uuid!);
+    const principalPendente = (uuid: number): RevisaoElemento | undefined => findRevisaoPropriaByElementoUuid(revisoesDoEstado, uuid);
+    const uuidsElementosSemRevisao = elementos.filter(e => !principalPendente(e.uuid!)).map(e => e.uuid!);
+    const uuidsElementosComRevisao = elementos.filter(e => !!principalPendente(e.uuid!)).map(e => e.uuid!);
+    elementos.forEach(e => {
+      const principal = principalPendente(e.uuid!);
+      principal && mapElementos.set(e.uuid!, { ...e, revisao: JSON.parse(JSON.stringify(principal)) });
+    });
 
     // Remove container de revisão de elementos que não estão mais em revisão
     uuidsElementosSemRevisao.forEach(uuid => {

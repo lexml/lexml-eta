@@ -21,12 +21,14 @@ import { getElementosAlteracaoASeremAtualizados } from '../util/reducerUtil';
 import {
   caronasDosDispositivos,
   findRevisaoExibidaByElementoUuid,
+  findRevisaoPropriaByElementoUuid,
   findRevisaoDeExclusaoComElementoAnteriorApontandoPara,
   findUltimaRevisaoDoGrupo,
   getRevisoesElementoAssociadas,
   getOperacoesRevisao,
   getPosicaoDeOrigem,
   isMovimentacaoSemEfeito,
+  isRevisaoDeTransformacao,
   isRevisaoPrincipal,
   OPERACAO_ALTERACAO_ROTULO,
   OPERACAO_ALTERADO,
@@ -207,8 +209,11 @@ const montaGrupoParaReincluir = (state: State, revisao: RevisaoElemento, raiz: D
       const carona = caronaPorUuid.get(atual.uuid);
       const elemento = JSON.parse(JSON.stringify(atual)) as Elemento;
       novoUuid.set(atual.uuid, carona?.elementoAntesRevisao?.uuid ?? Counter.next());
-      // Sem carona (incluído depois, ou exclusão recusada em documento reaberto), o tipo segue o deslocamento da raiz.
-      const tipoOriginal = carona?.elementoAntesRevisao?.tipo ?? tipoDoDescendenteDeslocado(atual.tipo, raiz.tipo, antes.tipo);
+      // Sem carona (incluído depois, ou exclusão recusada em documento reaberto), ou transformado por conta própria depois dela
+      // (a revisão própria continua pendente), o tipo segue o deslocamento da raiz.
+      const propria = findRevisaoPropriaByElementoUuid(state.revisoes, atual.uuid);
+      const caronaVale = !!carona?.elementoAntesRevisao && !(propria && isRevisaoDeTransformacao(propria));
+      const tipoOriginal = caronaVale ? carona!.elementoAntesRevisao!.tipo : tipoDoDescendenteDeslocado(atual.tipo, raiz.tipo, antes.tipo);
       if (tipoOriginal && tipoOriginal !== atual.tipo) {
         elemento.tipo = tipoOriginal;
         elemento.rotulo = rotuloDoTipoPorNumero(tipoOriginal, elemento.hierarquia?.numero ?? elemento.numero) ?? carona?.elementoAntesRevisao?.rotulo ?? elemento.rotulo;

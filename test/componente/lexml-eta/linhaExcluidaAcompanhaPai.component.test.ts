@@ -6,6 +6,7 @@ import { ativarDesativarRevisaoAction } from '../../../src/model/lexml/acao/ativ
 import { aceitarRevisaoAction } from '../../../src/model/lexml/acao/aceitarRevisaoAction';
 import { atualizarTextoElementoAction } from '../../../src/model/lexml/acao/atualizarTextoElementoAction';
 import { moverElementoAbaixoAction } from '../../../src/model/lexml/acao/moverElementoAbaixoAction';
+import { moverElementoAcimaAction } from '../../../src/model/lexml/acao/moverElementoAcimaAction';
 import { redoAction } from '../../../src/model/lexml/acao/redoAction';
 import { rejeitarRevisaoAction } from '../../../src/model/lexml/acao/rejeitarRevisaoAction';
 import { removerElementoAction } from '../../../src/model/lexml/acao/removerElementoAction';
@@ -101,6 +102,57 @@ describe('ETA — linha excluída acompanha o artigo movido em revisão', () => 
 
     await despacha(UndoAction());
     expect(linhas()).to.deep.equal(['Art: Texto do artigo 1.', 'Art: Texto do artigo 3.', 'Art: Texto do artigo 2.', `EXCLUIDO Par: ${textoParagrafo}`]);
+  });
+
+  // A linha do parágrafo já exibe a carona do artigo movido: excluí-lo não pode apagá-la da tela.
+  describe('mover o artigo e depois excluir o parágrafo', () => {
+    let textoParagrafo: string;
+    const exclusao = (): RevisaoElemento =>
+      (rootStore.getState().elementoReducer.revisoes as RevisaoElemento[]).find(r => r.stateType === StateType.ElementoRemovido && !r.idRevisaoElementoPrincipal)!;
+    const linhaExcluida = (): any => {
+      for (let l = quill.scroll.children.head; l; l = l.next) {
+        if (excluida(l)) return l;
+      }
+      return undefined;
+    };
+    const movidoComExcluido = (): string[] => ['Art: Texto do artigo 1.', 'Art: Texto do artigo 3.', 'Art: Texto do artigo 2.', `EXCLUIDO Par: ${textoParagrafo}`];
+
+    beforeEach(async () => {
+      await despacha(moverElementoAbaixoAction.execute(createElemento(dispositivo('art2'))));
+      const paragrafo = dispositivo('art3').filhos[0];
+      textoParagrafo = paragrafo.texto;
+      await despacha(removerElementoAction.execute(createElemento(paragrafo), undefined));
+    });
+
+    it('a linha excluída fica na tela, com marca, cor de exclusão e menu de aceitar e recusar', () => {
+      expect(linhas()).to.deep.equal(movidoComExcluido());
+      const linha = linhaExcluida();
+      expect(!!linha.containerRevisao?.blotBotaoAceitarRevisao).to.be.true;
+      expect(linha.domNode.getAttribute('tipo-revisao')).to.equal('exclusao');
+      expect(linha.elemento.acoesPossiveis.includes(aceitarRevisaoAction) && linha.elemento.acoesPossiveis.includes(rejeitarRevisaoAction)).to.be.true;
+    });
+
+    it('desfazer devolve o parágrafo vivo e refazer o exclui de novo, sem sumir da tela', async () => {
+      await despacha(UndoAction());
+      expect(linhas()).to.deep.equal(['Art: Texto do artigo 1.', 'Art: Texto do artigo 3.', 'Art: Texto do artigo 2.', `Par: ${textoParagrafo}`]);
+      await despacha(redoAction());
+      expect(linhas()).to.deep.equal(movidoComExcluido());
+    });
+
+    it('aceitar a exclusão tira a linha e mantém o artigo movido', async () => {
+      await despacha(aceitarRevisaoAction.execute(linhaExcluida().elemento, exclusao()));
+      expect(linhas()).to.deep.equal(['Art: Texto do artigo 1.', 'Art: Texto do artigo 3.', 'Art: Texto do artigo 2.']);
+    });
+
+    it('recusar a exclusão devolve o parágrafo vivo dentro do artigo movido', async () => {
+      await despacha(rejeitarRevisaoAction.execute(linhaExcluida().elemento, exclusao()));
+      expect(linhas()).to.deep.equal(['Art: Texto do artigo 1.', 'Art: Texto do artigo 3.', 'Art: Texto do artigo 2.', `Par: ${textoParagrafo}`]);
+    });
+
+    it('mover de novo o artigo leva a linha excluída junto, uma única vez', async () => {
+      await despacha(moverElementoAcimaAction.execute(createElemento(dispositivo('art3'))));
+      expect(linhas()).to.deep.equal(['Art: Texto do artigo 1.', 'Art: Texto do artigo 2.', `EXCLUIDO Par: ${textoParagrafo}`, 'Art: Texto do artigo 3.']);
+    });
   });
 });
 
