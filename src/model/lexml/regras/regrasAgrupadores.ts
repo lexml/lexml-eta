@@ -7,6 +7,9 @@ import { adicionarArtigoAntes, adicionarArtigoDepois } from '../acao/adicionarEl
 import { removerElementoAction } from '../acao/removerElementoAction';
 import { renumerarElementoAction } from '../acao/renumerarElementoAction';
 import { podeRemoverAgrupador } from '../hierarquia/hierarquiaUtil';
+import { getIrmaoAgrupadorParaMover } from '../hierarquia/irmaoAgrupadorParaMover';
+import { moverElementoAbaixoAction } from '../acao/moverElementoAbaixoAction';
+import { moverElementoAcimaAction } from '../acao/moverElementoAcimaAction';
 import { Regras } from './regras';
 import { adicionaAcoesDeExistenciaNaNorma, MotivosOperacaoNaoPermitida } from './regrasUtil';
 import { verificaExistenciaEAdicionaMotivoOperacaoNaoPermitida } from '../acao/acaoUtil';
@@ -28,6 +31,13 @@ export function RegrasAgrupadores<TBase extends Constructor>(Base: TBase): any {
       }
 
       acoes.push(renumerarElementoAction);
+
+      if (getIrmaoAgrupadorParaMover(dispositivo, 'abaixo')) {
+        acoes.push(moverElementoAbaixoAction);
+      }
+      if (getIrmaoAgrupadorParaMover(dispositivo, 'acima')) {
+        acoes.push(moverElementoAcimaAction);
+      }
 
       acoes.push(adicionarAgrupadorArtigoAction);
 

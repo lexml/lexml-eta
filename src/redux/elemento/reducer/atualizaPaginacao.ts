@@ -159,6 +159,9 @@ const incluiDispositivosNaPaginacao = (state: any, elementos: Elemento[] = [], a
       if (paginaOrigem) {
         paginaOrigem.dispositivos = paginaOrigem.dispositivos.filter(d => d.uuid !== novo.uuid);
       }
+    } else {
+      // O agrupador movido de volta (desfazer, recusa) é o mesmo objeto, já com o uuid restaurado: a remoção pelo uuid antigo não o achou (#1083).
+      state.ui.paginacao.paginasArticulacao.forEach((p: PaginaArticulacao) => (p.dispositivos = p.dispositivos.filter(d => d !== novo)));
     }
 
     const dReferencia = getDispositivoAnteriorNaSequenciaDeLeitura(novo, d => !isCaput(d));

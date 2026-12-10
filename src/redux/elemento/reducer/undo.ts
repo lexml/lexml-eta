@@ -19,6 +19,7 @@ import { buildFuture } from '../util/stateReducerUtil';
 import { incluir, processaRenumerados, processarModificados, processaValidados, remover } from '../util/undoRedoReducerUtil';
 import { createElementoValidado, getDispositivoFromElemento } from '../../../model/elemento/elementoUtil';
 import { findDispositivoByUuid } from '../../../model/lexml/hierarquia/hierarquiaUtil';
+import { getMovimentosAgrupadorDoHistorico, reaplicaMovimentoAgrupador } from './moveAgrupador';
 
 export const undo = (state: any): State => {
   if (state.past === undefined || state.past.length === 0) {
@@ -45,6 +46,21 @@ export const undo = (state: any): State => {
     numEventosPassadosAntesDaRevisao: state.numEventosPassadosAntesDaRevisao,
     remissoes: state.remissoes,
   };
+
+  // Antes dos caminhos especiais (o movimento cairia na inclusão/exclusão de agrupador). O movimento é desfeito primeiro;
+  // o resto do lote (ex.: revisões da recusa) segue o caminho normal.
+  const movimentosAgrupador = getMovimentosAgrupadorDoHistorico(eventos);
+  if (movimentosAgrupador.length) {
+    const eventosMovimento = [...movimentosAgrupador].reverse().flatMap(m => reaplicaMovimentoAgrupador(state, m, 'UNDO'));
+    const resto = eventos.filter((ev: StateEvent) => ev.stateType !== StateType.AgrupadorMovido);
+    const retornoResto = resto.length ? undo({ ...state, past: [...state.past, resto], future: [] }) : retorno;
+    retornoResto.past = state.past;
+    retornoResto.future = future;
+    retornoResto.ui!.events = [...eventosMovimento, ...(resto.length ? retornoResto.ui!.events : [])];
+    retornoResto.present = retornoResto.ui!.events;
+    retornoResto.remissoesExternas = inicializaRemissoesExternasAoAbrir(retornoResto.articulacao!);
+    return retornoResto;
+  }
 
   if (isUndoRedoColarSubstituindo(eventos)) {
     const events = new Eventos();

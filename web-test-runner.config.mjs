@@ -8,6 +8,7 @@ export default /** @type {import("@web/test-runner").TestRunnerConfig} */ ({
 
     // O TESTE ABAIXO É MUITO LENTO. É recomendado rodar separadamente.
     '!out-tsc/test/redux/paginacao/reducer-paginacao.test.js',
+    '!out-tsc/test/redux/paginacao/reducer-paginacao-mover-agrupador.test.js',
 
     // 'out-tsc/test/redux/colar/**/*.test.js',
     // 'out-tsc/test/componente/editor-texto-rico/**/*.test.js',

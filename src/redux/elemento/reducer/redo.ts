@@ -23,6 +23,7 @@ import { agrupaElemento } from './agrupaElemento';
 import { construirEventosRemissaoParaRemocao, removeElemento } from './removeElemento';
 import { Revisao, RevisaoElemento } from '../../../model/revisao/revisao';
 import { findRevisoesByElementoUuid } from '../util/revisaoUtil';
+import { getMovimentosAgrupadorDoHistorico, reaplicaMovimentoAgrupador, retiraInclusoesDesfeitasPeloMovimento } from './moveAgrupador';
 
 export const redo = (state: any): State => {
   if (state.future === undefined || state.future.length === 0) {
@@ -48,6 +49,22 @@ export const redo = (state: any): State => {
     revisoes: state.revisoes,
     numEventosPassadosAntesDaRevisao: state.numEventosPassadosAntesDaRevisao,
   };
+
+  // Antes dos caminhos especiais (o movimento cairia na inclusão/exclusão de agrupador). O resto do lote
+  // (ex.: revisões da recusa) segue o caminho normal e o movimento é refeito por último, simétrico ao desfazer.
+  const movimentosAgrupador = getMovimentosAgrupadorDoHistorico(eventos);
+  if (movimentosAgrupador.length) {
+    const resto = eventos.filter((ev: StateEvent) => ev.stateType !== StateType.AgrupadorMovido);
+    const retornoResto = resto.length ? redo({ ...state, future: [...state.future, resto], past: [] }) : retorno;
+    const eventosMovimento = movimentosAgrupador.flatMap(m => reaplicaMovimentoAgrupador(retornoResto, m, 'REDO'));
+    retornoResto.past = past;
+    retornoResto.future = state.future;
+    const eventosResto = resto.length ? retiraInclusoesDesfeitasPeloMovimento(retornoResto.ui!.events, eventosMovimento) : [];
+    retornoResto.ui!.events = [...eventosResto, ...eventosMovimento];
+    retornoResto.present = retornoResto.ui!.events;
+    retornoResto.remissoesExternas = inicializaRemissoesExternasAoAbrir(retornoResto.articulacao!);
+    return retornoResto;
+  }
 
   if (isUndoRedoInclusaoExclusaoAgrupador(eventos)) {
     let tempState: State;

@@ -20,6 +20,8 @@ import { Eventos } from '../evento/eventos';
 import { resetUuidTodaArvore } from '../util/reducerUtil';
 import { buildPast } from '../util/stateReducerUtil';
 import { buildId, buildIdCaputEAlteracao } from '../../../model/lexml/util/idUtil';
+import { isAgrupadorDeArtigo } from '../../../model/lexml/hierarquia/irmaoAgrupadorParaMover';
+import { moveAgrupador } from './moveAgrupador';
 
 export const moveElementoAcima = (state: any, action: any): State => {
   const atual = getDispositivoFromElemento(state.articulacao, action.atual, true);
@@ -27,6 +29,11 @@ export const moveElementoAcima = (state: any, action: any): State => {
   if (atual === undefined) {
     state.ui.events = [];
     return state;
+  }
+
+  // Agrupador troca de lugar com o irmão do mesmo tipo, por caminho próprio (#1083).
+  if (isAgrupadorDeArtigo(atual)) {
+    return moveAgrupador(state, action, atual, 'acima');
   }
 
   if (!isAcaoPermitida(atual, MoverElementoAcima)) {

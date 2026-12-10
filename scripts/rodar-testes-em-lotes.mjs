@@ -22,7 +22,10 @@ const DIR_COBERTURA = path.join(RAIZ, 'coverage');
 const TAMANHO_LOTE = Number(process.env.WTR_TAMANHO_LOTE) || 30;
 
 // Mantido em sincronia com a exclusão equivalente em web-test-runner.config.mjs.
-const ARQUIVOS_EXCLUIDOS = new Set([path.join(DIR_TESTES, 'redux/paginacao/reducer-paginacao.test.js')]);
+const ARQUIVOS_EXCLUIDOS = new Set([
+  path.join(DIR_TESTES, 'redux/paginacao/reducer-paginacao.test.js'),
+  path.join(DIR_TESTES, 'redux/paginacao/reducer-paginacao-mover-agrupador.test.js'),
+]);
 
 function listarArquivosDeTeste(dir) {
   const resultado = [];

@@ -35,6 +35,7 @@ export enum StateType {
   RemissaoRenumerada = 'RemissaoRenumerada',
   RemissaoInvalidada = 'RemissaoInvalidada',
   RemissaoRestaurada = 'RemissaoRestaurada',
+  AgrupadorMovido = 'AgrupadorMovido',
 }
 export interface StateEvent {
   stateType: StateType;
@@ -50,6 +51,16 @@ export interface StateEvent {
   elementos?: Elemento[];
   remissaoRenumeracao?: { lexmlIdAntigo: string; lexmlIdNovo: string; novoUuid: number };
   remissaoInvalidacao?: { lexmlId: string; uuid: number };
+  // Só no histórico: desfazer/refazer repetem o movimento do agrupador (StateType.AgrupadorMovido).
+  movimentoAgrupador?: MovimentoAgrupador;
+}
+
+// Posições no pai sem o agrupador; os uuids seguem a ordem da subárvore.
+export interface MovimentoAgrupador {
+  posicaoAntes: number;
+  posicaoDepois: number;
+  uuidsAntes: number[];
+  uuidsDepois: number[];
 }
 
 export interface Paginacao {
