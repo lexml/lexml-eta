@@ -297,7 +297,13 @@ describe('Operações de revisão da hierarquia (atributo "revisao")', () => {
     });
 
     it('usa a posição original quando o tipo não permite derivar o rótulo', () => {
-      expect(buildDescricaoRevisaoElemento(comOperacoes('movido;2', emProposicao('Capitulo'), emProposicao('Capitulo')))).to.equal('Dispositivo movido (posição original 2)');
+      expect(buildDescricaoRevisaoElemento(comOperacoes('movido;2', emProposicao('Pena'), emProposicao('Pena')))).to.equal('Dispositivo movido (posição original 2)');
+    });
+
+    // #1083: o agrupador pode ser movido; a posição é a ordem entre os irmãos do mesmo tipo.
+    it('deriva o rótulo anterior do agrupador, com o nome do tipo', () => {
+      expect(buildDescricaoRevisaoElemento(comOperacoes('movido;2', emProposicao('Capitulo'), emProposicao('Capitulo')))).to.equal('Dispositivo movido (antes era "CAPÍTULO II")');
+      expect(buildDescricaoRevisaoElemento(comOperacoes('movido;1', emProposicao('Secao'), emProposicao('Secao')))).to.equal('Dispositivo movido (antes era "Seção I")');
     });
 
     it('lista movido e texto alterado', () => {

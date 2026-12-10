@@ -28,7 +28,7 @@ import { MPV_1089_2021 } from '../../doc/mpv_1089_2021';
 // com o modelo. Um arquivo por grupo de sequências: o limite de tempo do test runner vale por arquivo.
 
 const URN = 'urn:lex:br:senado.federal:projeto.lei:2026;1';
-const TIPOS = ['Artigo', 'Paragrafo', 'Inciso', 'Alinea', 'Item'];
+const TIPOS_DISPOSITIVOS = ['Artigo', 'Paragrafo', 'Inciso', 'Alinea', 'Item'];
 
 // Dispositivos pelo id inicial; durante o teste são achados pelo texto original (mover e transformar trocam id e uuid).
 export const ART3 = 'art3';
@@ -56,6 +56,17 @@ const normaliza = (texto?: string): string =>
 
 const documento = (): any => criarDocumentoArticulado(buildProjetoNormaFromJsonix(MPV_1089_2021), URN, {}, {}, {});
 
+// Documento, dispositivos achados pelo texto original e tipos de linha conferidos; o padrão é o da #1117.
+export interface CenarioDaMatriz {
+  documento: () => any;
+  ids: string[];
+  tipos: string[];
+}
+
+const CENARIO_FILHO_DE_MOVIDO: CenarioDaMatriz = { documento, ids: IDS, tipos: TIPOS_DISPOSITIVOS };
+
+export const criarDocumentoDaMatriz = (projetoNorma: any): any => criarDocumentoArticulado(projetoNorma, URN, {}, {}, {});
+
 export interface MatrizDeRevisao {
   mover: (id: string, direcao: 'abaixo' | 'acima') => Promise<void>;
   excluir: (id: string) => Promise<void>;
@@ -76,7 +87,8 @@ export interface MatrizDeRevisao {
   confereOriginal: () => void;
 }
 
-export const descreveMatrizDeRevisao = (titulo: string, definirSequencias: (m: MatrizDeRevisao) => void): void => {
+export const descreveMatrizDeRevisao = (titulo: string, definirSequencias: (m: MatrizDeRevisao) => void, cenario: CenarioDaMatriz = CENARIO_FILHO_DE_MOVIDO): void => {
+  const TIPOS = cenario.tipos;
   describe(titulo, function () {
     this.timeout(120000);
     let component: LexmlEtaComponent;
@@ -150,7 +162,8 @@ export const descreveMatrizDeRevisao = (titulo: string, definirSequencias: (m: M
       expect([...comMarca].sort(), `C (marcas) em: ${passo}`).to.deep.equal([...principais].sort());
 
       // D. Estado: uma própria por dispositivo, subordinada com principal, revisão de vivo aponta para vivo.
-      const uuidsVivos = new Set(vivos().map((d: any) => d.uuid));
+      // Todos os dispositivos, não só os tipos conferidos na tela: o omissis do bloco de alteração também leva carona.
+      const uuidsVivos = new Set(getDispositivoAndFilhosAsLista(estado().articulacao).map((d: any) => d.uuid));
       const proprias = revisoes().filter(r => isRevisaoPrincipal(r) && r.stateType !== StateType.ElementoRemovido);
       expect(new Set(proprias.map(r => r.elementoAposRevisao.uuid)).size, `D (uma própria) em: ${passo}`).to.equal(proprias.length);
       revisoes()
@@ -166,12 +179,20 @@ export const descreveMatrizDeRevisao = (titulo: string, definirSequencias: (m: M
         .filter(r => r.stateType !== StateType.ElementoRemovido && !(isRevisaoDeCarona(revisoes(), r) && uuid2sExcluidos.has(r.elementoAposRevisao.uuid2)))
         .forEach(r => expect(uuidsVivos.has(r.elementoAposRevisao.uuid), `D (revisão ${r.revisao} sem dispositivo) em: ${passo}`).to.be.true);
 
-      // E. Linha excluída dentro do bloco do pai (entre o pai e o fim dos descendentes dele).
+      // E. Linha excluída dentro do bloco do pai: entre o pai e ela, só descendentes dele (pelo modelo; o recuo de agrupador e artigo é o mesmo).
+      const porUuid = new Map(getDispositivoAndFilhosAsLista(estado().articulacao).map((d: any) => [d.uuid, d]));
+      const descende = (uuid: number, uuidPai: number): boolean => {
+        for (let d = porUuid.get(uuid)?.pai; d; d = d.pai) {
+          if (d.uuid === uuidPai) return true;
+        }
+        return false;
+      };
       linhas.forEach((l, x) => {
-        const p = excluida(l) ? linhas.findIndex(o => o.elemento.uuid === l.elemento.hierarquia?.pai?.uuid) : -1;
+        const uuidPai = l.elemento.hierarquia?.pai?.uuid;
+        const p = excluida(l) ? linhas.findIndex(o => o.elemento.uuid === uuidPai) : -1;
         if (p < 0) return;
         expect(p < x, `E (excluída antes do pai) em: ${passo}`).to.be.true;
-        linhas.slice(p + 1, x).forEach(m => expect(m.elemento.nivel > linhas[p].elemento.nivel, `E (excluída fora do pai) em: ${passo}`).to.be.true);
+        linhas.slice(p + 1, x).forEach(m => expect(excluida(m) || descende(m.elemento.uuid, uuidPai), `E (excluída fora do pai) em: ${passo}`).to.be.true);
       });
     };
 
@@ -229,14 +250,14 @@ export const descreveMatrizDeRevisao = (titulo: string, definirSequencias: (m: M
       log = [];
       component = await fixture<LexmlEtaComponent>('<lexml-eta></lexml-eta>');
       (component as any).getParlamentares = async (): Promise<[]> => [];
-      await component.abrirDocumentoArticulado(documento());
+      await component.abrirDocumentoArticulado(cenario.documento());
       component.setUsuario(new Usuario('Fulano de Tal', 'sf:fulano', 'FT'));
       editor = component.querySelector('lexml-eta-proposicao-editor');
       await editor.aguardarCarregamentoDasLinhas();
       await aguarda(50);
       quill = editor.quill;
       textoOriginal = {};
-      IDS.forEach(id => {
+      cenario.ids.forEach(id => {
         const texto = normaliza(buscaDispositivoById(estado().articulacao, id)!.texto);
         expect(vivos().filter((d: any) => normaliza(d.texto) === texto).length, `texto único de ${id}`).to.equal(1);
         textoOriginal[id] = texto;

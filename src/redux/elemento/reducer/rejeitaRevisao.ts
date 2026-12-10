@@ -40,6 +40,7 @@ import { ajustarAtributosAgrupadorIncluidoPorUndoRedo, ajustarHierarquivoAgrupad
 import { agrupaElemento } from './agrupaElemento';
 import { atualizaTextoElemento } from './atualizaTextoElemento';
 import { removeElemento } from './removeElemento';
+import { isRevisaoDeMovimentoDeAgrupador, rejeitaMovimentoAgrupador } from './rejeitaMovimentoAgrupador';
 
 export const rejeitaRevisao = (state: any, action: any): State => {
   if (action.revisao || action.elemento) {
@@ -54,6 +55,10 @@ export const rejeitarRevisaoEmLote = (state: State, revisoes: Revisao[] = []): S
 
 export const rejeitarRevisao = (state: any, action: any, descartarMovimentacoesSemEfeito = true): State => {
   const revisao = (action.revisao || findRevisaoExibidaByElementoUuid(state.revisoes, action.elemento.uuid)) as RevisaoElemento;
+  // No agrupador, remover e reincluir passaria os filhos a outro agrupador (#1083).
+  if (isRevisaoDeMovimentoDeAgrupador(state, revisao)) {
+    return rejeitaMovimentoAgrupador(state, revisao);
+  }
   const revisoesAssociadas = getRevisoesElementoAssociadas(state.revisoes, revisao);
   const idsRevisoesAssociadas = revisoesAssociadas.map(r => r.id);
 

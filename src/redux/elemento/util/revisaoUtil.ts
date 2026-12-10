@@ -17,6 +17,7 @@ import {
   findDispositivoByUuid2,
   getArticulacao,
   getDispositivoAndFilhosAsLista,
+  getTiposAgrupadorArtigoOrdenados,
   getUltimoFilho,
   isArticulacaoAlteracao,
   isDispositivoAlteracao,
@@ -245,6 +246,17 @@ export const rotuloDoTipoPorNumero = (tipo: string | undefined, numero: string |
   }
 };
 
+const isTipoAgrupadorDeArtigo = (tipo?: string): boolean => getTiposAgrupadorArtigoOrdenados().includes(tipo ?? '');
+
+// Agrupador: o rótulo traz o nome do tipo ("CAPÍTULO II", "Seção I").
+export const rotuloDoAgrupadorPorNumero = (tipo: string | undefined, numero: string | undefined): string | undefined => {
+  const descricao = isTipoAgrupadorDeArtigo(tipo) ? Object.values(TipoDispositivo).find(t => t.tipo === tipo)?.descricao : undefined;
+  if (!descricao || !numero || !/^\d+$/.test(numero)) {
+    return undefined;
+  }
+  return `${['Secao', 'Subsecao'].includes(tipo!) ? descricao : descricao.toLocaleUpperCase()} ${converteNumeroArabicoParaRomano(numero)}`;
+};
+
 const nomeDoTipoNaRevisao = (nome: string): string =>
   Object.values(TipoDispositivo)
     .find(t => t.tipo.toLowerCase() === nome)
@@ -253,6 +265,10 @@ const nomeDoTipoNaRevisao = (nome: string): string =>
 // Só usa o que o arquivo guarda; em alteração de norma o rótulo anterior não se deduz da posição (Novo/Existente não é gravado).
 const trechoDeMovimentacao = (revisao: RevisaoElemento, posicaoOriginal?: string): string => {
   const apos = revisao.elementoAposRevisao;
+  const rotuloAgrupador = isElementoDispositivoAlteracao(apos) ? undefined : rotuloDoAgrupadorPorNumero(apos.tipo, posicaoOriginal);
+  if (rotuloAgrupador) {
+    return `movido (antes era "${rotuloAgrupador}")`;
+  }
   const rotulo = isElementoDispositivoAlteracao(apos) ? undefined : rotuloDoTipoPorNumero(apos.tipo, posicaoOriginal);
   return rotulo ? `movido (antes era "${apos.tipo} ${rotulo}")` : `movido (posição original ${posicaoOriginal})`;
 };
@@ -660,12 +676,29 @@ export const associarRevisoesAosElementos = (revisoes: Revisao[] = [], elementos
  * Aceitar/recusar todas: uma revisão principal por vez, do dispositivo mais interno para o mais externo, cada uma vendo só as
  * revisões ainda pendentes; assim a recusa de um movido/transformado considera os subordinados no estado final (#1117).
  */
+// O excluído não está na árvore: conta pelo pai registrado na revisão.
+const profundidade = (state: State, revisao: RevisaoElemento): number => {
+  const raiz = state.articulacao;
+  const vivo = raiz ? getDispositivoFromElemento(raiz, revisao.elementoAposRevisao) : undefined;
+  let d = vivo ?? (raiz ? localizaPaiDeOrigem(raiz, revisao.elementoAposRevisao.hierarquia?.pai) : undefined);
+  let n = vivo ? 0 : 1;
+  while (d?.pai) {
+    n++;
+    d = d.pai;
+  }
+  return n;
+};
+
+// O `nivel` é o recuo da linha (agrupador e artigo valem 0): com agrupador no empate, o conteúdo vem antes dele (#1083).
+const desempateDeAgrupador = (state: State, a: RevisaoElemento, b: RevisaoElemento): number =>
+  isTipoAgrupadorDeArtigo(a.elementoAposRevisao.tipo) || isTipoAgrupadorDeArtigo(b.elementoAposRevisao.tipo) ? profundidade(state, b) - profundidade(state, a) : 0;
+
 export const aplicarEmLote = (state: State, revisoes: Revisao[], aplicar: (tempState: State, revisao: RevisaoElemento) => State, operacao: 'aceitar' | 'rejeitar'): State => {
   const tempStates: State[] = [];
   let pendentes = state.revisoes ?? [];
   const principais = getRevisoesElemento(revisoes)
     .filter(isRevisaoPrincipal)
-    .sort((a, b) => (b.elementoAposRevisao.nivel ?? 0) - (a.elementoAposRevisao.nivel ?? 0));
+    .sort((a, b) => (b.elementoAposRevisao.nivel ?? 0) - (a.elementoAposRevisao.nivel ?? 0) || desempateDeAgrupador(state, a, b));
 
   principais.forEach(revisao => {
     if (!pendentes.some(r => r.id === revisao.id)) {
@@ -824,8 +857,17 @@ const localizaPaiDeOrigem = (raiz: Articulacao, pai?: Referencia): Dispositivo |
     return undefined;
   }
   return pai.tipo === 'Articulacao'
-    ? raiz
+    ? articulacaoDoPai(raiz, pai)
     : (pai.uuid2 && findDispositivoByUuid2(raiz, pai.uuid2)) || (pai.uuid !== undefined && findDispositivoByUuid(raiz, pai.uuid, true)) || undefined;
+};
+
+// No 1º nível de bloco de alteração o pai é a articulação do bloco, achada pelo dispositivo que a hospeda (#1083).
+const articulacaoDoPai = (raiz: Articulacao, pai: Referencia): Dispositivo => {
+  const hospedeiro =
+    (pai.uuid2Alteracao && findDispositivoByUuid2(raiz, pai.uuid2Alteracao)) ||
+    (pai.uuidAlteracao !== undefined && findDispositivoByUuid(raiz, pai.uuidAlteracao, true)) ||
+    undefined;
+  return hospedeiro?.alteracoes ?? raiz;
 };
 
 // Quem seguia o lugar de origem, sem contar o movido: seu uuid2; `null` se o lugar era o fim do pai; `undefined` se o pai não foi achado.
@@ -869,6 +911,9 @@ export const getPosicaoDeOrigem = (raiz: Articulacao, antes: Partial<Elemento>, 
 // Artigo: sequencial entre todos os artigos da articulação; demais: posição entre os filhos do pai (iniciando em 1).
 export const getPosicaoOriginalParaMovimentacao = (state: State, antes: Partial<Elemento>, apos: Partial<Elemento>): number => {
   const posicaoLocal = (antes.hierarquia?.posicao ?? 0) + 1;
+  if (isTipoAgrupadorDeArtigo(apos.tipo) && state.articulacao) {
+    return getPosicaoOriginalDoAgrupador(state.articulacao, antes, apos) ?? posicaoLocal;
+  }
   if (apos.tipo !== 'Artigo' || !state.articulacao) {
     return posicaoLocal;
   }
@@ -895,6 +940,21 @@ export const getPosicaoOriginalParaMovimentacao = (state: State, antes: Partial<
 
   const emAlteracao = isDispositivoAlteracao(movido);
   return lista.slice(0, indice).filter(d => isArtigo(d) && d !== movido && isDispositivoAlteracao(d) === emAlteracao).length + 1;
+};
+
+// Agrupador: a posição é a ordem entre os irmãos do mesmo tipo (o número que tinha), não entre todos os filhos.
+const getPosicaoOriginalDoAgrupador = (raiz: Articulacao, antes: Partial<Elemento>, apos: Partial<Elemento>): number | undefined => {
+  const paiAntigo = localizaPaiDeOrigem(raiz, antes.hierarquia?.pai);
+  if (!paiAntigo) {
+    return undefined;
+  }
+  const movido = getDispositivoFromElemento(raiz, apos);
+  return (
+    paiAntigo.filhos
+      .filter(f => f !== movido)
+      .slice(0, antes.hierarquia?.posicao ?? 0)
+      .filter(f => f.tipo === apos.tipo).length + 1
+  );
 };
 
 // Mesmo tipo: movimentação; tipo diferente: transformação.

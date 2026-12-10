@@ -15,6 +15,7 @@ import {
 import { APLICAR_REVISOES } from '../../acao/aplicarRevisoes';
 import { criaDispositivo, createArticulacao } from '../../dispositivo/dispositivoLexmlFactory';
 import { buscaDispositivoById, getArticulacao, getDispositivoAndFilhosAsLista, getUltimoFilho, isDispositivoAlteracao } from '../../hierarquia/hierarquiaUtil';
+import { isAgrupadorDeArtigo } from '../../hierarquia/irmaoAgrupadorParaMover';
 import { TipoDispositivo } from '../../tipo/tipoDispositivo';
 import { comparaNumeracao } from '../../numeracao/numeracaoUtil';
 import { buildId, updateIdDispositivoAndFilhos } from '../../util/idUtil';
@@ -85,9 +86,20 @@ const origemDoArtigoMovido = (artigo: Dispositivo, posicaoOriginal: number): { p
   return { pai: referenciaDoPai(referencia.pai), posicao: irmaos.indexOf(referencia) + (seguinte ? 0 : 1) };
 };
 
+// Agrupador (#1083): a posição é a ordem entre os irmãos do mesmo tipo; o lugar de origem é antes do irmão que tinha o número seguinte.
+const origemDoAgrupadorMovido = (agrupador: Dispositivo, apos: Elemento, posicaoOriginal: number): { pai: Referencia; posicao: number } => {
+  const irmaos = agrupador.pai!.filhos.filter(f => f !== agrupador);
+  const mesmoTipo = irmaos.filter(f => f.tipo === agrupador.tipo);
+  const seguinte = mesmoTipo[posicaoOriginal - 1];
+  const ultimo = mesmoTipo[mesmoTipo.length - 1];
+  return { pai: clone(apos.hierarquia!.pai!), posicao: seguinte ? irmaos.indexOf(seguinte) : ultimo ? irmaos.indexOf(ultimo) + 1 : irmaos.length };
+};
+
 const origemDaMovimentacao = (dispositivo: Dispositivo, apos: Elemento, posicaoOriginal: number): { pai: Referencia; posicao: number } | undefined =>
   isArtigo(dispositivo) && !isDispositivoAlteracao(dispositivo)
     ? origemDoArtigoMovido(dispositivo, posicaoOriginal)
+    : isAgrupadorDeArtigo(dispositivo)
+    ? origemDoAgrupadorMovido(dispositivo, apos, posicaoOriginal)
     : { pai: clone(apos.hierarquia!.pai!), posicao: posicaoOriginal - 1 };
 
 const NIVEL_DO_TIPO: Record<string, number> = { Inciso: 1, Alinea: 2, Item: 3 };
